@@ -1,0 +1,3 @@
+.tel2 dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.tel2 dt { color: var(--dim); }
+.tel2 dd { margin: 0; text-align: right; }

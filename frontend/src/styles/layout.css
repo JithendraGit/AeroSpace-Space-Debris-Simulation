@@ -1,0 +1,51 @@
+.app { display: grid; grid-template-columns: 1fr 340px; height: 100%; }
+.view { position: relative; min-width: 0; }
+.view canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.bar { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 10px; align-items: center;
+  background: var(--panel); border: 1px solid #1f2b4d; border-radius: 8px; padding: 8px 12px; }
+.bar button, .bar select { background: #0d1428; color: var(--text); border: 1px solid #28386a;
+  border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+.bar button:focus-visible, .bar select:focus-visible { outline: 2px solid var(--cyan); }
+@media (max-width: 800px) { .app { grid-template-columns: 1fr; grid-template-rows: 60% 40%; } }
+.fade { position: absolute; inset: 0; background: #05080f; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+.fade.on { opacity: 1; }
+.side { overflow: auto; background: var(--panel); border-left: 1px solid #1f2b4d; display: flex; flex-direction: column; }
+.side .insp { border-left: 0; }
+.card { padding: 16px 20px; border-top: 1px solid #1f2b4d; }
+.bar { flex-wrap: wrap; max-width: calc(100% - 32px); }
+@media (max-width: 800px) { .side { border-left: 0; border-top: 1px solid #1f2b4d; } }
+/* --- sidebar fix: stop panels being squashed inside the flex column --- */
+.side > * { flex-shrink: 0; }
+.side .insp { overflow: visible; }
+
+/* --- polish --- */
+.app { grid-template-columns: 1fr 380px; }
+.side { scrollbar-width: thin; scrollbar-color: #28386a transparent; }
+.side::-webkit-scrollbar { width: 8px; }
+.side::-webkit-scrollbar-thumb { background: #28386a; border-radius: 4px; }
+.side::-webkit-scrollbar-button { display: none; }
+.card h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+.card small { display: block; margin-top: 8px; line-height: 1.4; opacity: 0.75; }
+/* --- view switch, solar HUD, guided tour --- */
+.vswitch { position: absolute; top: 16px; left: 16px; z-index: 5; display: flex; gap: 6px; background: var(--panel);
+  border: 1px solid #1f2b4d; border-radius: 8px; padding: 6px; }
+.vswitch button, .shud button, .tour button { background: #0d1428; color: var(--text); border: 1px solid #28386a;
+  border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.vswitch button.sel { border-color: var(--cyan); color: var(--cyan); }
+.tour button:disabled { opacity: 0.4; cursor: default; }
+.shud { position: absolute; top: 64px; left: 16px; z-index: 5; width: 300px; background: var(--panel); border: 1px solid #1f2b4d;
+  border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.shud small { display: block; opacity: 0.7; margin-top: 6px; }
+.tour { position: absolute; top: 16px; right: 16px; z-index: 5; width: 340px; max-width: calc(100% - 32px); background: var(--panel);
+  border: 1px solid var(--cyan); border-radius: 10px; padding: 12px 14px; box-shadow: 0 0 20px #4fd8e833; }
+.tour h4 { margin: 4px 0; color: var(--cyan); }
+.tour p { margin: 4px 0 10px; font-size: 13px; line-height: 1.45; }
+.tour-btns { display: flex; gap: 6px; }
+/* --- impact facts card --- */
+.ifacts { position: absolute; top: 190px; right: 16px; z-index: 5; width: 300px; max-width: calc(100% - 32px);
+  background: #0d1428ee; border: 1px solid #28386a; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
+.ifacts h4 { margin: 0 0 2px; color: var(--cyan); font-size: 13px; }
+.ifacts ul { margin: 6px 0; padding-left: 16px; }
+.ifacts small { display: block; opacity: 0.75; }
+.ifp { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 6px 0 2px; }
+.ifp span { display: inline-block; border-radius: 50%; }

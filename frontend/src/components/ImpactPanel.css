@@ -1,0 +1,29 @@
+.ihud { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  background: rgba(17, 24, 48, 0.88); border: 1px solid #1f2b4d; border-radius: 8px; padding: 10px 14px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.steps li { padding: 4px 12px; border-radius: 999px; color: var(--dim); border: 1px solid #28386a; }
+.steps li.done { color: var(--cyan); }
+.steps li.active { background: var(--amber); color: #201400; border-color: var(--amber); font-weight: 700; }
+.tel { display: flex; gap: 16px; margin-left: auto; color: var(--dim); }
+.tel b { color: var(--text); margin-left: 4px; }
+.btns { display: flex; gap: 8px; }
+.btns button { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.btns button:focus-visible { outline: 2px solid var(--cyan); }
+.ilegend { position: absolute; left: 16px; bottom: 16px; background: rgba(17, 24, 48, 0.88); border: 1px solid #1f2b4d;
+  border-radius: 8px; padding: 10px 14px; display: grid; gap: 4px; }
+.ilegend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.ilegend small { color: var(--dim); margin-top: 4px; }
+.ipanel { background: var(--panel); border-left: 1px solid #1f2b4d; padding: 20px; overflow: auto; }
+.ipanel h2 { margin: 0 0 12px; font-size: 18px; }
+.ipanel h3 { margin: 18px 0 6px; font-size: 13px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.06em; }
+.ipanel p { margin: 0; max-width: 60ch; }
+.ipanel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+.ipanel dt { color: var(--dim); }
+.ipanel dd { margin: 0; text-align: right; }
+.ipanel .risk { margin-top: 18px; padding: 12px; border: 1px solid var(--orange); border-radius: 8px; }
+.ipanel .risk b { display: block; font-size: 20px; color: var(--amber); margin: 2px 0; }
+.ipanel .risk span { color: var(--dim); }
+.ipanel details { margin-top: 18px; color: var(--dim); }
+.ipanel summary { cursor: pointer; color: var(--text); }
+.ipanel li { margin: 6px 0; }
+.num { font-variant-numeric: tabular-nums; }

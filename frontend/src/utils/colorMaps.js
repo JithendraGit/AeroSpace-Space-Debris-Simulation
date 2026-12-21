@@ -1,0 +1,1 @@
+export const altitudeColor = (km) => (km < 500 ? '#FF6B35' : km < 800 ? '#FFB627' : '#4FD8E8');

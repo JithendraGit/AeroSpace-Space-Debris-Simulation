@@ -1,0 +1,3 @@
+.gs ul { list-style: none; margin: 0; padding: 0; }
+.gs li { display: flex; justify-content: space-between; padding: 3px 0; }
+.gs .in { color: var(--amber); }

@@ -1,0 +1,2 @@
+@keyframes pulse { 50% { opacity: 0.5; } }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }

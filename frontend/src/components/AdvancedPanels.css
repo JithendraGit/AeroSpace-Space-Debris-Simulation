@@ -1,0 +1,21 @@
+.ap dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.ap dt { color: var(--dim); }
+.ap dd { margin: 0; text-align: right; }
+.card small { color: var(--dim); display: block; margin-top: 8px; }
+.pl .row { margin: 8px 0; }
+.pl .top { display: flex; justify-content: space-between; gap: 8px; }
+.pl .track { height: 6px; background: #0d1428; border-radius: 3px; margin-top: 3px; }
+.pl .fill { height: 100%; background: var(--cyan); border-radius: 3px; }
+.il canvas { width: 100%; height: 150px; display: block; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+.fc button { background: var(--cyan); color: #06101f; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; width: 100%; }
+.fc button:disabled { opacity: 0.5; cursor: default; }
+.fc button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.hist { display: flex; align-items: flex-end; gap: 3px; height: 70px; margin-top: 12px; }
+.hist div { flex: 1; background: var(--amber); border-radius: 2px 2px 0 0; min-height: 2px; }
+.fc big { display: block; font-size: 20px; color: var(--amber); margin-top: 10px; }
+.fm label { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
+.fm select { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 5px 8px; font: inherit; }
+.evl { list-style: none; margin: 8px 0 0; padding: 0; }
+.evl li { display: flex; justify-content: space-between; color: var(--dim); }

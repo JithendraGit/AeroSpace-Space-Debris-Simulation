@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build orbit_sim",
+      "type": "shell",
+      "command": "C:\\msys64\\usr\\bin\\bash.exe",
+      "args": ["-lc", "gcc -O3 -Iinclude src/*.c -o orbit_sim.exe -lm -lcurl"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "MSYSTEM": "MINGW64", "CHERE_INVOKING": "1" } },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Build orbit_sim (debug)",
+      "type": "shell",
+      "command": "C:\\msys64\\usr\\bin\\bash.exe",
+      "args": ["-lc", "gcc -g -O0 -Iinclude src/*.c -o orbit_sim.exe -lm -lcurl"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "MSYSTEM": "MINGW64", "CHERE_INVOKING": "1" } },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Start website",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

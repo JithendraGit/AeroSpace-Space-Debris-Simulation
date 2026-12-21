@@ -1,0 +1,10 @@
+{
+  "_note": "PLACEHOLDER counts. Replace with real SATCAT totals from Space-Track.org.",
+  "byCountry": [
+    { "name": "United States", "count": 1200 },
+    { "name": "Russia", "count": 900 },
+    { "name": "China", "count": 700 },
+    { "name": "ESA / Europe", "count": 150 },
+    { "name": "Other", "count": 50 }
+  ]
+}

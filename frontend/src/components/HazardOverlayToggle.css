@@ -1,0 +1,2 @@
+.otoggles { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.otoggles label { display: flex; gap: 4px; cursor: pointer; }

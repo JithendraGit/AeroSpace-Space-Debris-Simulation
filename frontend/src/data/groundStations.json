@@ -1,0 +1,7 @@
+[
+  { "name": "Kourou", "lat": 5.24, "lon": -52.77 },
+  { "name": "Cape Canaveral", "lat": 28.39, "lon": -80.6 },
+  { "name": "Baikonur", "lat": 45.96, "lon": 63.31 },
+  { "name": "Mauna Kea", "lat": 19.82, "lon": -155.47 },
+  { "name": "Esrange", "lat": 67.89, "lon": 21.1 }
+]
