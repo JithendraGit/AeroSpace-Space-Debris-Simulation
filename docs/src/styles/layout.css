@@ -49,3 +49,27 @@
 .ifacts small { display: block; opacity: 0.75; }
 .ifp { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 6px 0 2px; }
 .ifp span { display: inline-block; border-radius: 50%; }
+/* --- windows --- */
+.app { grid-template-columns: 1fr 380px; }
+.win { background: var(--panel); border-bottom: 1px solid #1f2b4d; }
+.win.float { border: 1px solid #28386a; border-radius: 10px; box-shadow: 0 12px 36px #000a; display: flex; flex-direction: column;
+  max-height: 82vh; min-width: 240px; resize: both; overflow: hidden; }
+.win.float.min { resize: none; }
+.win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #0d1428;
+  cursor: grab; user-select: none; touch-action: none; border-bottom: 1px solid #1f2b4d; }
+.win.float .win-head { border-radius: 10px 10px 0 0; }
+.win-head:active { cursor: grabbing; }
+.win-title { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+.win-btns { display: flex; gap: 4px; }
+.win-btns button { background: transparent; color: var(--text); border: 1px solid #28386a; border-radius: 5px; padding: 1px 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.win-btns button:hover { background: #16254d; }
+.win-body { overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.win .bar { position: static; border: 0; background: transparent; max-width: none; }
+.bar-in { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 10px; }
+.win .ifacts { position: static; width: auto; max-width: none; border: 0; background: transparent; }
+.pm { position: relative; }
+.pm-menu { position: absolute; top: 38px; left: 0; z-index: 40; width: 230px; background: var(--panel); border: 1px solid #28386a; border-radius: 8px;
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; box-shadow: 0 12px 30px #000a; }
+.pm-menu label { cursor: pointer; }
+.pm-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.pm-row button { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; }
