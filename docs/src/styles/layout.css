@@ -73,3 +73,30 @@
 .pm-menu label { cursor: pointer; }
 .pm-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 .pm-row button { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+/* --- intro --- */
+.intro { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: radial-gradient(ellipse at 50% 40%, #0b1a3a 0%, #04070f 70%); color: var(--text); cursor: pointer; transition: opacity 0.9s ease; }
+.intro.out { opacity: 0; pointer-events: none; }
+.intro-orbit { width: 200px; height: 200px; margin-bottom: 8px; }
+.intro-orbit ellipse { fill: none; stroke: #4fd8e8; stroke-width: 1; opacity: 0.55; }
+.intro-orbit .o2 { stroke: #ff6b35; opacity: 0.4; }
+.intro-orbit .o3 { stroke: #8fb4ff; opacity: 0.35; transform: rotate(60deg); }
+.intro-orbit .earth { fill: #2a6bd1; stroke: #7fb8ff; }
+.intro-orbit .sat { fill: #ffb627; animation: introSpin 3.6s linear infinite; transform-origin: 0 0; }
+@keyframes introSpin { to { transform: rotate(360deg); } }
+.intro-eyebrow { font-size: 12px; letter-spacing: 0.35em; text-transform: uppercase; color: var(--cyan); opacity: 0; animation: introIn 1s ease 0.2s forwards; }
+.intro-title { margin: 0; font-size: clamp(34px, 7vw, 76px); letter-spacing: 0.4em; font-weight: 700; padding-left: 0.4em; opacity: 0;
+  animation: introTitle 1.8s cubic-bezier(.2,.8,.2,1) 0.5s forwards; }
+.intro-sub { font-size: 15px; opacity: 0; animation: introIn 1s ease 1.4s forwards; }
+.intro-load { margin-top: 22px; width: 260px; text-align: center; opacity: 0; animation: introIn 0.8s ease 1.6s forwards; }
+.intro-bar { height: 3px; background: #1a2748; border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+.intro-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4fd8e8, #ffb627); animation: introBar 2.4s ease 1.7s forwards; }
+.intro-skip { position: absolute; bottom: 24px; opacity: 0.5; }
+@keyframes introIn { to { opacity: 1; } }
+@keyframes introTitle { from { opacity: 0; letter-spacing: 1em; filter: blur(8px); } to { opacity: 1; letter-spacing: 0.4em; filter: blur(0); } }
+@keyframes introBar { to { width: 100%; } }
+body.intro-active .win, body.intro-active .vswitch, body.intro-active .cb-fab { opacity: 0; }
+body.intro-done .win { animation: winIn 0.6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+body.intro-done .vswitch, body.intro-done .cb-fab { animation: fadeUp 0.7s ease both; }
+@keyframes winIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
