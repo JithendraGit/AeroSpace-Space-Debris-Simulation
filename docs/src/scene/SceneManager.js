@@ -67,6 +67,12 @@ export class SceneManager {
     });
     this.resize();
     addEventListener('resize', () => this.resize());
+        // intro: start far away and fly in once the title card is on screen
+    this.cam.position.set(10, 5, 10);
+    this.introTimer = setTimeout(() => {
+      if (this.mode !== 'orbit') return;
+      this.flyView(new THREE.Vector3(2.6, 1.2, 2.6), new THREE.Vector3(0, 0, 0), 4200, () => { this.ctl.enabled = true; this.ctl.minDistance = 1.3; });
+    }, 900);
   }
 
   showError(e) {
