@@ -166,7 +166,7 @@ export class SceneManager {
         if (k >= 1) { this.fly = null; f.done && f.done(); }
       }
       if (this.mode === 'impact') { this.impact.update(dt); this.compImpact.render(); }
-      else if (this.mode === 'solar') { this.solarCtl.update(); this.solar.update(dt); this.compSolar.render(); }
+      else if (this.mode === 'solar') { this.solar.follow(this.solarCtl); this.solarCtl.update(); this.solar.update(dt); this.compSolar.render(); }
       else { this.ctl.update(); this.comp.render(); }
     } catch (e) {
       this.showError(e); this.recover();
