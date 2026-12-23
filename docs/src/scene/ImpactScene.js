@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { useSim } from '../state/simulationStore.js';
 
 // Scene units: 1 unit = 10 km. x = distance along the ground track (arc length), y = altitude, z = across the track.
-// v4: a curved, textured Earth under the path (placed at the object's real latitude/longitude), atmosphere layers,
-// and every visual driven by the per-object model from impactModel.js.
+// v5: cinematic chapters (slow motion + pause at key moments), blackbody heating colors, bow shock,
+// curved textured Earth under the object's real position, atmosphere layers. All driven by the per-object model.
 const BASE = import.meta.env.BASE_URL;
-const R = 637.1;                                   // Earth radius in scene units
+const R = 637.1;
 const Y_ENTRY = 12, X_ENTRY = -60, X_BREAK = -40;
 const NF = 36, NT = 3200, NS = 900;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -14,8 +15,17 @@ const mkRand = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 16
 const FALLBACK = [{ t: 0, h: 120, v: 7.8, flux: 1 }, { t: 60, h: 78, v: 7.4, flux: 5e5 }, { t: 120, h: 3, v: 0.4, flux: 1e4 }];
 const rho = (h) => 1.225 * Math.exp(-h / 7.2);
 const fmtRho = (r) => r.toExponential(0).replace('e', ' x 10^');
+const ZOOM = { entry: 1, heating: 0.55, event: 0.6, fall: 1.15, ground: 1 };
 
-// (along, altitude, across) -> world position on the curved Earth
+const RAMP = [[0, 0x3a0a00], [0.25, 0xc2310a], [0.5, 0xff8a1f], [0.75, 0xffd27a], [1, 0xeaf4ff]].map(([t, c]) => [t, new THREE.Color(c)]);
+function blackbody(h, out) {
+  const x = clamp(h, 0, 1);
+  for (let i = 1; i < RAMP.length; i++) {
+    if (x <= RAMP[i][0]) { const a = RAMP[i - 1], b = RAMP[i]; return out.copy(a[1]).lerp(b[1], (x - a[0]) / (b[0] - a[0])); }
+  }
+  return out.copy(RAMP[RAMP.length - 1][1]);
+}
+
 const toWorld = (x, y, z, out = new THREE.Vector3()) => {
   const th = x / R, ph = z / R, r = R + y;
   return out.set(r * Math.sin(th) * Math.cos(ph), r * Math.cos(th) * Math.cos(ph) - R, r * Math.sin(ph));
@@ -67,7 +77,6 @@ function arc(x0, x1, h, z, color, opacity, n = 90) {
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
 }
 
-// A different 3D body for each kind of object (schematic, not to scale).
 function buildBody(type, size, rnd) {
   const s = 0.25 + 0.45 * Math.log10(1 + size * 4);
   const group = new THREE.Group(), mats = [];
@@ -111,13 +120,13 @@ export class ImpactScene {
     this.scene.background = new THREE.Color(0x02050c);
     this.scene.fog = new THREE.Fog(0x0a1a33, 120, 1100);
     this.cam = new THREE.PerspectiveCamera(45, 1, 0.1, 3000);
-    this.look = new THREE.Vector3(); this.tv = new THREE.Vector3(); this.tmp = new THREE.Color();
+    this.look = new THREE.Vector3(); this.tmp = new THREE.Color(); this.hot = new THREE.Color();
     this.t = 0; this.phase = -1; this.telAcc = 0; this.ti = 0; this.si = 0; this.model = null; this.burst = false; this.shake = 0;
+    this.paused = false; this.chapters = []; this.chIdx = 0; this.zoom = 1; this.drift = 0; this.swirl = 0; this.lastKey = null;
 
     this.scene.add(new THREE.AmbientLight(0x8fa3c8, 1.1));
     const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-30, 60, 40); this.scene.add(dl);
 
-    // the real Earth (texture oriented per object in restart())
     this.earthMat = new THREE.MeshBasicMaterial({ color: 0x1d3f7a });
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(R, 160, 120), this.earthMat);
     this.earth.position.set(0, -R, 0);
@@ -130,7 +139,6 @@ export class ImpactScene {
     shell.position.set(0, -R, 0);
     this.scene.add(this.earth, shell);
 
-    // scale grid hugging the surface (one big square = 100 km) and the ground track
     const gp = [], seg = (x0, z0, x1, z1) => { const a = toWorld(x0, 0.03, z0), b = toWorld(x1, 0.03, z1); gp.push(a.x, a.y, a.z, b.x, b.y, b.z); };
     for (let x = -80; x <= 170; x += 10) for (let z = -60; z < 60; z += 5) seg(x, z, x, z + 5);
     for (let z = -60; z <= 60; z += 10) for (let x = -80; x < 170; x += 5) seg(x, z, x + 5, z);
@@ -138,7 +146,6 @@ export class ImpactScene {
     this.scene.add(new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x4fd8e8, transparent: true, opacity: 0.25 })));
     this.scene.add(arc(-90, 170, 0.05, 0, 0x4fd8e8, 0.7));
 
-    // atmosphere layers drawn as a cross-section behind the path, with labels and air density
     LAYERS.forEach((L) => {
       this.scene.add(ribbon(-90, 170, L.h0, L.h1, -8, L.color, L.op));
       const nm = labelSprite(L.name, '#bcd2ff', 15); nm.position.copy(toWorld(-82, ((L.h0 + L.h1) / 2) / 10, -8)); this.scene.add(nm);
@@ -167,9 +174,12 @@ export class ImpactScene {
     const pg = new THREE.ConeGeometry(0.5, 1, 20, 1, true); pg.translate(0, 0.5, 0);
     this.plume = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: 0xff9a4a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.plume.rotation.z = Math.PI / 2;
+    this.bow = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xa8d4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.bow.rotation.z = -Math.PI / 2; this.bow.visible = false;
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     this.drop = new THREE.Line(dg, new THREE.LineBasicMaterial({ color: 0x4fd8e8, transparent: true, opacity: 0.4 }));
-    this.scene.add(this.glow, this.core, this.shock, this.plume, this.drop);
+    this.scene.add(this.glow, this.core, this.shock, this.plume, this.bow, this.drop);
 
     this.tp = new Float32Array(NT * 3); this.tc = new Float32Array(NT * 3); this.tb = new Float32Array(NT); this.ts = new Float32Array(NT);
     const tg = new THREE.BufferGeometry();
@@ -186,11 +196,12 @@ export class ImpactScene {
 
     this.dyn = new THREE.Group();
     this.scene.add(this.trail, this.sparks, this.dyn);
+
+    this.unsub = useSim.subscribe((s, prev) => { if (s.impactResumeKey !== prev.impactResumeKey) this.resume(); });
   }
 
-  at(x, y, z) { return toWorld(x, y, z, this.tv); }
+  resume() { this.paused = false; }
 
-  // put the object's real ground point at the top of the Earth, with the track running along +x
   orientEarth(lat, lon, headingDeg) {
     const up = new THREE.Vector3(0, 1, 0);
     const n0 = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
@@ -219,6 +230,8 @@ export class ImpactScene {
   restart() {
     const m = this.model, rnd = mkRand(m.seed * 7919 + 13);
     this.t = 0; this.phase = -1; this.telAcc = 0; this.ti = 0; this.si = 0; this.burst = false; this.shake = 0;
+    this.paused = false; this.chIdx = 0; this.zoom = 1; this.drift = 0; this.swirl = 0; this.lastKey = null;
+    useSim.setState({ impactChapter: null, impactPaused: false });
     this.tb.fill(-1e9); this.ts.fill(0); this.tc.fill(0); this.spl.fill(0); this.spc.fill(0); this.dyn.clear();
     this.orientEarth(m.lat ?? 0.35, m.lon ?? 0.8, m.heading ?? 70);
 
@@ -252,15 +265,13 @@ export class ImpactScene {
     this.tEv = Math.max(1, tEv); this.tGround = this.pts[this.pts.length - 1].t; this.yEv = this.hEv / 10;
     this.fluxMax = 1;
     for (const p of this.pts) if (p.t <= this.tEv) this.fluxMax = Math.max(this.fluxMax, p.flux);
-    this.tBreak = clamp(4.5 + 3.5 * (this.tEv / (this.tEv + 400)), 4.5, 8.5); // long glides last longer on screen
+    this.tBreak = clamp(4.5 + 3.5 * (this.tEv / (this.tEv + 400)), 4.5, 8.5);
     this.tEnd = this.tBreak + 9;
     this.shrinkFrom = Math.min(115, this.hEv + 28);
     this.endScale = this.hasBreak ? 0.92 : P[0].survives ? Math.max(0.35, Math.cbrt(P[0].keep || 0.1)) : 0.12;
-    const hb = this.arcBreak.geometry.attributes.position;
-    const pts = []; for (let i = 0; i <= 90; i++) pts.push(toWorld(lerp(-90, 170, i / 90), this.hEv / 10, 0));
-    this.arcBreak.geometry.setFromPoints(pts); hb.needsUpdate = true;
+    const ap = []; for (let i = 0; i <= 90; i++) ap.push(toWorld(lerp(-90, 170, i / 90), this.hEv / 10, 0));
+    this.arcBreak.geometry.setFromPoints(ap);
 
-    // footprint and fragments
     const Lu = m.len / 10, a = Lu / 2, b = Math.max(0.8, m.wid / 20);
     this.xc = X_BREAK + 25 + a; this.span = Math.max(55, Lu * 1.3);
     const nSurvAll = P.filter((p) => p.survives).length;
@@ -293,7 +304,6 @@ export class ImpactScene {
     const fpts = [];
     for (let j = 0; j <= 128; j++) { const th = (j / 128) * Math.PI * 2; fpts.push(toWorld(this.xc + a * Math.cos(th), 0.06, b * Math.sin(th))); }
     this.fpLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(fpts), new THREE.LineBasicMaterial({ color: 0xffb627, transparent: true, opacity: 0 }));
-    const fill = []; fill.push(toWorld(this.xc, 0.05, 0).toArray());
     const fillPos = [], fillIdx = [];
     fillPos.push(...toWorld(this.xc, 0.05, 0).toArray());
     for (let j = 0; j <= 64; j++) { const th = (j / 64) * Math.PI * 2; fillPos.push(...toWorld(this.xc + a * Math.cos(th), 0.05, b * Math.sin(th)).toArray()); if (j > 0) fillIdx.push(0, j, j + 1); }
@@ -306,6 +316,15 @@ export class ImpactScene {
     this.evLabel = labelSprite(evText, '#ffd9a0', 24); this.evLabel.position.copy(toWorld(X_BREAK, this.yEv + 2.4, 0)); this.evLabel.material.opacity = 0;
     this.startLabel = labelSprite(`ENTRY 120 km  |  ${(this.pts[0].v).toFixed(1)} km/s`, '#9fe3ff', 20); this.startLabel.position.copy(toWorld(X_ENTRY, Y_ENTRY + 2.2, 0));
     this.dyn.add(this.fpLine, this.fpFill, this.fpLabel, this.evLabel, this.startLabel);
+
+    // the five key moments where the animation slows down and pauses
+    const sPk = m.peak && m.peak.heatT != null ? m.peak.heatT / this.tEv : 0.85;
+    const chs = [{ t: 0.9, key: 'entry' }];
+    chs.push({ t: clamp(this.tBreak * (sPk <= 1 ? sPk : 0.88), 0.45 * this.tBreak, 0.92 * this.tBreak), key: 'heating' });
+    chs.push({ t: this.tBreak + 0.22, key: 'event' });
+    if (this.frags.length > 1 || nSurvAll > 0) chs.push({ t: this.tBreak + 2.6, key: 'fall' });
+    chs.push({ t: this.tEnd - 1.0, key: 'ground' });
+    this.chapters = chs.sort((x, y) => x.t - y.t);
 
     this.cam.position.copy(toWorld(X_ENTRY - 6, Y_ENTRY + 4, 18)); this.look.copy(toWorld(X_ENTRY, Y_ENTRY, 0));
   }
@@ -330,7 +349,19 @@ export class ImpactScene {
 
   update(dt) {
     if (!this.model) return;
-    this.t += dt;
+    const st = useSim.getState(), usePause = !st.impactNoPause;
+    let scale = st.impactSpeed || 1;
+    const nextCh = this.chapters[this.chIdx];
+    if (nextCh && usePause && !this.paused) scale *= lerp(1, 0.2, smooth(1.4, 0.05, nextCh.t - this.t)); // slow down before a key moment
+    const sdt = this.paused ? 0 : dt * scale;
+    this.t += sdt;
+    if (nextCh && usePause && !this.paused && this.t >= nextCh.t) {
+      this.t = nextCh.t; this.paused = true; this.lastKey = nextCh.key; this.chIdx++;
+      useSim.setState({ impactChapter: nextCh.key, impactPaused: true });
+    }
+    if (this.paused && !usePause) { this.paused = false; useSim.setState({ impactChapter: null, impactPaused: false }); }
+    if (!usePause) while (this.chapters[this.chIdx] && this.chapters[this.chIdx].t <= this.t) this.chIdx++;
+
     const t = this.t, tB = this.tBreak, tE = this.tEnd, pc = this.pc, rn = () => Math.random() - 0.5;
     let alt, speed; const focus = new THREE.Vector3();
     const dust = this.tmp.set(0x8a7d6c);
@@ -340,27 +371,30 @@ export class ImpactScene {
       const x = lerp(X_ENTRY, X_BREAK, s), y = pt.h / 10, sz = this.bodyScale;
       const heat = Math.pow(clamp(pt.flux / this.fluxMax, 0, 1), 0.6) * (0.5 + 0.5 * this.inten) * smooth(0, 0.12, s);
       const p = toWorld(x, y, 0);
+      blackbody(0.12 + 0.88 * Math.min(1, heat * 1.15), this.hot); this.hot.lerp(pc.mid, 0.2);
 
       this.bodyHolder.visible = true; this.bodyHolder.position.copy(p);
       const prog = clamp((this.shrinkFrom - pt.h) / Math.max(1, this.shrinkFrom - this.hEv), 0, 1);
-      this.bodyHolder.scale.setScalar(lerp(1, this.endScale, prog * prog * (3 - 2 * prog)));   // material is ablating away
-      this.bodyObj.rotation.x += dt * this.spin[0]; this.bodyObj.rotation.y += dt * this.spin[1]; this.bodyObj.rotation.z += dt * this.spin[2];
-      for (const mt of this.bodyMats) { mt.emissive.copy(pc.mid); mt.emissiveIntensity = heat * 1.7; }
+      this.bodyHolder.scale.setScalar(lerp(1, this.endScale, prog * prog * (3 - 2 * prog)));
+      this.bodyObj.rotation.x += sdt * this.spin[0]; this.bodyObj.rotation.y += sdt * this.spin[1]; this.bodyObj.rotation.z += sdt * this.spin[2];
+      for (const mt of this.bodyMats) { mt.emissive.copy(this.hot); mt.emissiveIntensity = heat * 1.9; }
 
       const gs = (1.2 + 7 * heat) * (0.7 + 0.5 * sz);
       this.glow.visible = true; this.glow.position.copy(p); this.glow.scale.setScalar(gs);
-      this.glow.material.opacity = 0.2 + 0.8 * heat; this.glow.material.color.copy(pc.glow).lerp(pc.mid, heat);
+      this.glow.material.opacity = 0.2 + 0.8 * heat; this.glow.material.color.copy(pc.glow).lerp(this.hot, heat);
       this.core.visible = heat > 0.05; this.core.position.copy(p); this.core.scale.setScalar(gs * 0.45);
-      this.core.material.opacity = heat; this.core.material.color.copy(pc.core);
+      this.core.material.opacity = heat; this.core.material.color.copy(pc.core).lerp(this.hot, 0.25);
       this.plume.visible = heat > 0.08; this.plume.position.set(p.x - 0.3 * sz, p.y, p.z);
       this.plume.scale.set(0.5 * sz * (0.6 + heat), 1.5 + 12 * heat * (0.6 + this.inten), 0.5 * sz * (0.6 + heat));
-      this.plume.material.color.copy(pc.mid); this.plume.material.opacity = 0.15 + 0.3 * heat;
+      this.plume.material.color.copy(this.hot); this.plume.material.opacity = 0.15 + 0.3 * heat;
+      this.bow.visible = heat > 0.15; this.bow.position.set(p.x + 0.1 * sz, p.y, p.z);
+      this.bow.scale.set(0.8 * sz * (0.8 + heat), 1.1 * sz * (0.8 + heat), 0.8 * sz * (0.8 + heat)); this.bow.material.opacity = 0.22 * heat;
 
-      const nE = 1 + Math.round(4 * heat * (0.5 + this.inten)), q = new THREE.Vector3();
+      const nE = this.paused ? 0 : 1 + Math.round(4 * heat * (0.5 + this.inten)), q = new THREE.Vector3();
       for (let k = 0; k < nE; k++) {
         q.set(p.x - 0.25 * sz - Math.random() * 0.5 * sz * (1 + 3 * heat), p.y + rn() * 0.35 * sz, p.z + rn() * 0.35 * sz); this.emit(q, 0.4 + 0.6 * heat);
       }
-      if (heat > 0.3) for (let k = 0; k < 1 + Math.round(2 * heat); k++) this.spark(p.x - 0.2, p.y + rn() * 0.2, p.z + rn() * 0.2, -2 - Math.random() * 3 * heat, rn() * 1.2, rn() * 1.2, 0.5 + Math.random() * 0.8, pc.mid);
+      if (!this.paused && heat > 0.3) for (let k = 0; k < 1 + Math.round(2 * heat); k++) this.spark(p.x - 0.2, p.y + rn() * 0.2, p.z + rn() * 0.2, -2 - Math.random() * 3 * heat, rn() * 1.2, rn() * 1.2, 0.5 + Math.random() * 0.8, this.hot);
 
       const g0 = toWorld(x, 0, 0), d = this.drop.geometry.attributes.position.array;
       d[0] = p.x; d[1] = p.y; d[2] = p.z; d[3] = g0.x; d[4] = g0.y; d[5] = g0.z;
@@ -369,7 +403,7 @@ export class ImpactScene {
       alt = pt.h; speed = pt.v; focus.copy(p);
     } else {
       const tf = t - tB, big = 0.5 + 0.5 * this.massN, pe = toWorld(X_BREAK, this.yEv, 0).clone();
-      this.bodyHolder.visible = false; this.drop.visible = false; this.plume.visible = false; this.startLabel.material.opacity = 0;
+      this.bodyHolder.visible = false; this.drop.visible = false; this.plume.visible = false; this.bow.visible = false; this.startLabel.material.opacity = 0;
       const fl = 1 - Math.min(1, tf / 0.7);
       this.glow.visible = fl > 0; this.glow.position.copy(pe); this.glow.scale.setScalar((2 + 14 * fl) * big);
       this.glow.material.opacity = Math.max(0, fl); this.glow.material.color.copy(pc.mid);
@@ -396,11 +430,12 @@ export class ImpactScene {
             for (let k = 0; k < 8; k++) { q.set(w.x + rn() * 0.6, w.y + rn() * 0.6, w.z + rn() * 0.6); this.emit(q, 1); }
           } else {
             f.mesh.visible = true; f.mesh.position.copy(w);
-            f.mesh.rotation.x += dt * f.spin; f.mesh.rotation.y += dt * f.spin * 0.7;
+            f.mesh.rotation.x += sdt * f.spin; f.mesh.rotation.y += sdt * f.spin * 0.7;
             let heat = f.surv ? 0.9 * (1 - 0.75 * smooth(0.45, 1, tau)) : 1;
             if (f.landT !== null) heat = 0.225 * Math.max(0, 1 - (t - f.landT) / 5);
-            f.mat.emissive.copy(pc.mid); f.mat.emissiveIntensity = heat * 1.6;
-            if (f.landT === null && (i % 2 === 0 || f.p.m > 5)) this.emit(w, 0.8);
+            blackbody(0.1 + 0.9 * heat, this.hot);
+            f.mat.emissive.copy(this.hot); f.mat.emissiveIntensity = heat * 1.7;
+            if (!this.paused && f.landT === null && (i % 2 === 0 || f.p.m > 5)) this.emit(w, 0.8);
             if (tau >= 1 && f.surv && f.landT === null) {
               f.landT = t; this.shake = Math.max(this.shake, 0.12 * (0.4 + f.nrm));
               this.burstSparks(toWorld(x, 0.15, z).clone(), 12 + Math.round(8 * f.nrm), 1.4, dust, 0.9);
@@ -428,24 +463,29 @@ export class ImpactScene {
     for (let i = 0; i < NS; i++) {
       const k = i * 3;
       if (this.spl[i] > 0) {
-        this.spl[i] -= dt;
-        this.spv[k + 1] -= 1.2 * dt;
-        const damp = 1 - 0.5 * dt;
+        this.spl[i] -= sdt;
+        this.spv[k + 1] -= 1.2 * sdt;
+        const damp = 1 - 0.5 * sdt;
         this.spv[k] *= damp; this.spv[k + 1] *= damp; this.spv[k + 2] *= damp;
-        this.spp[k] += this.spv[k] * dt; this.spp[k + 1] += this.spv[k + 1] * dt; this.spp[k + 2] += this.spv[k + 2] * dt;
+        this.spp[k] += this.spv[k] * sdt; this.spp[k + 1] += this.spv[k + 1] * sdt; this.spp[k + 2] += this.spv[k + 2] * sdt;
         const f = Math.max(0, this.spl[i] / this.spd[i]);
         this.spc[k] = this.spb[k] * f; this.spc[k + 1] = this.spb[k + 1] * f; this.spc[k + 2] = this.spb[k + 2] * f;
-      } else { this.spc[k] = 0; this.spc[k + 1] = 0; this.spc[k + 2] = 0; }
+      } else if (this.spc[k] || this.spc[k + 1] || this.spc[k + 2]) { this.spc[k] = 0; this.spc[k + 1] = 0; this.spc[k + 2] = 0; }
     }
     ['position', 'color'].forEach((n) => { this.trail.geometry.attributes[n].needsUpdate = true; this.sparks.geometry.attributes[n].needsUpdate = true; });
 
     const rv = smooth(tE - 3, tE - 0.5, t);
     this.fpLine.material.opacity = 0.95 * rv; this.fpFill.material.opacity = 0.2 * rv; this.fpLabel.material.opacity = rv;
 
+    // camera: closer at the key moments, slow drift while frozen
+    const zk = this.paused ? this.lastKey : (nextCh ? nextCh.key : 'ground');
+    this.zoom = lerp(this.zoom, ZOOM[zk] ?? 1, 1 - Math.exp(-dt * 1.6));
+    this.drift += dt * 0.35; this.swirl = lerp(this.swirl, this.paused ? 1 : 0, 1 - Math.exp(-dt * 2));
     const wide = smooth(tE - 4, tE, t);
     const f2 = focus.clone().lerp(toWorld(this.xc, 0, 0), wide);
-    const off = new THREE.Vector3(-6, 4, 18).lerp(new THREE.Vector3(-this.span * 0.15, this.span * 0.5, this.span * 0.8), wide);
+    const off = new THREE.Vector3(-6, 4, 18).multiplyScalar(this.zoom).lerp(new THREE.Vector3(-this.span * 0.15, this.span * 0.5, this.span * 0.8), wide);
     const desired = f2.clone().add(off); desired.x += Math.sin(t * 0.2) * this.span * 0.05 * wide;
+    desired.x += Math.sin(this.drift) * 2.2 * this.swirl * this.zoom; desired.z += Math.cos(this.drift) * 1.4 * this.swirl * this.zoom; desired.y += Math.sin(this.drift * 0.7) * 0.8 * this.swirl;
     const k = 1 - Math.exp(-dt * 2.5);
     this.cam.position.lerp(desired, k); this.look.lerp(f2, k);
     if (this.shake > 0.002) { this.cam.position.x += rn() * this.shake; this.cam.position.y += rn() * this.shake; this.shake *= Math.exp(-dt * 3.5); }
