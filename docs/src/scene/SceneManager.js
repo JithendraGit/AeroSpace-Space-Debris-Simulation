@@ -179,7 +179,6 @@ export class SceneManager {
   }
 
   render() {
-  render() {
     try {
       const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
       if (this.fly) {
