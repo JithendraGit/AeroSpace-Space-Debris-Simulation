@@ -128,6 +128,10 @@ export function computeImpact(info) {
     speed: info.vel,
     visSurvivors: nSurv === 0 ? 0 : Math.min(nSurv, Math.max(2, Math.round(36 * survFrac))),
     seed: (info.id || 0) + 11,
+    // where on Earth the object is (from the simulation) and an illustrative travel direction
+    lat: info.lat ?? 0.35,
+    lon: ((((info.lon ?? 0.8) + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI,
+    heading: 40 + 100 * rand(),
     // new, per-object fields
     type, material: T.material, beta, palette: T.palette, intensity,
     entry: { pts: pts.filter((_, i) => i % step === 0), gamma0Deg, durationS: traj.tEnd },
