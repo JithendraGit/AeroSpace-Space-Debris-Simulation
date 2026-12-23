@@ -132,3 +132,69 @@ body.intro-done .vswitch, body.intro-done .cb-fab { animation: fadeUp 0.7s ease 
 .gl b { text-align: right; font-weight: 600; }
 .layers .ly { border-left: 2px solid #28386a; padding: 2px 0 2px 8px; margin: 3px 0; opacity: 0.6; font-size: 12px; }
 .layers .ly.on { border-color: #c06ae0; opacity: 1; background: #1a1240; }
+/* --- dock, zen, windows opacity --- */
+.app { transition: grid-template-columns 0.25s ease; }
+.side { position: relative; min-width: 0; }
+.dock-grip { position: absolute; left: -3px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 6; }
+.dock-grip:hover { background: #4fd8e855; }
+.dock-bar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: #0a0f22; border-bottom: 1px solid #1f2b4d;
+  font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #8fa6d6; }
+.dock-bar span { flex: 1; }
+.dock-bar button, .zen-btn, .dock-tab { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 2px 8px;
+  font: inherit; font-size: 11px; cursor: pointer; }
+.dock-tab { position: fixed; right: 0; top: 50%; z-index: 45; writing-mode: vertical-rl; padding: 10px 4px; border-radius: 8px 0 0 8px; }
+.zen-btn { position: fixed; top: 12px; right: 12px; z-index: 300; padding: 6px 12px; background: #0d1428cc; font-size: 12px; }
+body.zen .win, body.zen .vswitch, body.zen .shud, body.zen .tour, body.zen .cb-fab, body.zen .cb-panel,
+body.zen .find, body.zen .icall-wrap, body.zen .dock-tab { display: none !important; }
+.win { background: rgba(17, 24, 53, var(--win-a, 1)); }
+.win-head { background: rgba(10, 15, 34, var(--win-a, 1)); }
+.win.float { max-width: 96vw; }
+.pm-op { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+
+/* --- find object --- */
+.find { position: absolute; top: 16px; right: 16px; z-index: 6; width: 390px; max-width: calc(100% - 32px); }
+.tour { top: 76px; }
+.find-in { display: flex; gap: 6px; background: rgba(13, 20, 40, 0.92); border: 1px solid #28386a; border-radius: 10px; padding: 7px 10px; }
+.find-in input { flex: 1; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; font-size: 13px; }
+.find-in button, .fo-track button, .fo-chips button { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px;
+  padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.fo-track { margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 6px 10px;
+  background: rgba(10, 40, 50, 0.92); border: 1px solid var(--cyan); border-radius: 8px; }
+.fo-menu { margin-top: 6px; max-height: 70vh; overflow: auto; background: rgba(13, 20, 40, 0.97); border: 1px solid #28386a; border-radius: 10px;
+  padding: 8px; scrollbar-width: thin; font-size: 12.5px; }
+.fo-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.fo-h { margin: 8px 0 3px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); }
+.fo-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent;
+  color: var(--text); border: 0; border-radius: 6px; padding: 5px 6px; font: inherit; cursor: pointer; }
+.fo-row.cur, .fo-row:hover { background: #16254d; }
+.fo-main { display: flex; flex-direction: column; min-width: 0; }
+.fo-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fo-sub { display: flex; flex-direction: column; align-items: flex-end; }
+.fo-menu small, .fo-row small { opacity: 0.7; }
+.fo-type { font-size: 10.5px; padding: 1px 6px; border-radius: 8px; border: 1px solid #28386a; }
+.t-DEB { color: #8fb4ff; } .t-PAY { color: #ffb627; border-color: #ffb627; } .t-RB { color: #ff6b35; border-color: #ff6b35; } .t-UNK { color: #aab; }
+
+/* --- impact callout (pops up at each key moment) --- */
+.icall-wrap { position: absolute; top: 190px; right: 16px; z-index: 6; width: 350px; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: 8px; }
+.icall-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(13, 20, 40, 0.9); border: 1px solid #28386a;
+  border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+.icall-ctl button { background: #0d1428; color: var(--text); border: 1px solid #28386a; border-radius: 6px; padding: 1px 8px; font: inherit; cursor: pointer; }
+.icall-ctl button.sel { border-color: var(--cyan); color: var(--cyan); }
+.icall { background: rgba(10, 16, 36, 0.95); border: 1px solid var(--cyan); border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 28px #4fd8e844;
+  font-size: 13px; line-height: 1.5; animation: icallIn 0.35s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes icallIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.icall-dots { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; }
+.icall-dots i { width: 8px; height: 8px; border-radius: 50%; background: #28386a; }
+.icall-dots i.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.icall-dots i.done { background: #4f6aa8; }
+.icall-dots small { margin-left: auto; opacity: 0.7; }
+.icall-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.icall-head h3 { margin: 0; font-size: 17px; color: #fff; }
+.icall-chip { background: #ffb627; color: #1a1200; font-weight: 700; font-size: 12px; border-radius: 10px; padding: 2px 9px; white-space: nowrap; }
+.icall p { margin: 6px 0; }
+.icall-why { background: #101a38; border-radius: 8px; padding: 6px 9px; margin: 8px 0; font-size: 12.5px; }
+.icall-btns { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+.icall-btns .go { background: var(--cyan); color: #04121a; border: 0; border-radius: 8px; padding: 7px 18px; font: inherit; font-weight: 700; cursor: pointer; }
+.icall-bar { flex: 1; height: 4px; background: #1a2748; border-radius: 3px; overflow: hidden; }
+.icall-bar i { display: block; height: 100%; background: var(--cyan); }
+.icall small { opacity: 0.6; }
