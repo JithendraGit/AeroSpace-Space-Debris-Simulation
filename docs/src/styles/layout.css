@@ -100,3 +100,8 @@ body.intro-done .win { animation: winIn 0.6s cubic-bezier(.2,.8,.2,1) both; anim
 body.intro-done .vswitch, body.intro-done .cb-fab { animation: fadeUp 0.7s ease both; }
 @keyframes winIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.shud { width: 330px; }
+.shud-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+.shud-row button { padding: 2px 7px; font-size: 12px; }
+.shud button.sel { border-color: var(--cyan); color: var(--cyan); }
+.shud-info { font-size: 12.5px; line-height: 1.45; margin: 4px 0; color: #cfe2ff; }
