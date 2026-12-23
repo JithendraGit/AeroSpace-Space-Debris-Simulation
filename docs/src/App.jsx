@@ -1,6 +1,7 @@
 import Viewport3D from './components/Viewport3D.jsx';
 import ObjectInspector from './components/ObjectInspector.jsx';
-import ImpactPanel, { ImpactHUD } from './components/ImpactPanel.jsx';
+import { ImpactHUD } from './components/ImpactPanel.jsx';
+import ImpactStory from './components/ImpactStory.jsx';
 import ImpactFacts from './components/ImpactFacts.jsx';
 import TimeControls from './components/TimeControls.jsx';
 import HazardOverlayToggle from './components/HazardOverlayToggle.jsx';
@@ -43,7 +44,7 @@ export default function App() {
       </div>
       {mode === 'impact' ? (
         <div className="side">
-          <Win id="impact" title="Impact explanation" index={0} noHide><ImpactPanel /></Win>
+          <Win id="impact" title="Impact explanation" index={0} noHide><ImpactStory /></Win>
           <Win id="impactfacts" title="This object's reentry" index={1} noHide><ImpactFacts /></Win>
         </div>
       ) : (
