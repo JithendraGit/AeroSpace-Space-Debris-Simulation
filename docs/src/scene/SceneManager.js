@@ -155,6 +155,30 @@ export class SceneManager {
     }
   }
 
+  follow() {
+    const st = useSim.getState(), id = st.trackId;
+    if (id == null || this.fly) {
+      if (this.tracking && id == null) { this.tracking = false; this.ctl.minDistance = 1.3; }
+      return;
+    }
+    if (st.selected !== id) { useSim.setState({ trackId: null }); return; } // another object was picked: stop tracking
+    const arr = this.debris.geometry.attributes.position.array, k = id * 3;
+    const px = arr[k], py = arr[k + 1], pz = arr[k + 2];
+    if (px * px + py * py + pz * pz > 100) return;                           // parked far away = reentered
+    this._tv = this._tv || new THREE.Vector3();
+    const p = this._tv.set(px, py, pz);
+    if (!this.tracking) { this.tracking = true; this.trackT = 0; this.ctl.minDistance = 0.3; }
+    const old = this.ctl.target.clone();
+    this.ctl.target.lerp(p, 0.18);
+    this.cam.position.add(this.ctl.target.clone().sub(old));
+    if (this.trackT < 1.5) {                                                  // settle to a close-up view first
+      this.trackT += 1 / 60;
+      const dir = this.cam.position.clone().sub(this.ctl.target), d = dir.length();
+      this.cam.position.copy(this.ctl.target).add(dir.setLength(d + (2.2 - d) * 0.06));
+    }
+  }
+
+  render() {
   render() {
     try {
       const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
@@ -167,7 +191,7 @@ export class SceneManager {
       }
       if (this.mode === 'impact') { this.impact.update(dt); this.compImpact.render(); }
       else if (this.mode === 'solar') { this.solar.follow(this.solarCtl); this.solarCtl.update(); this.solar.update(dt); this.compSolar.render(); }
-      else { this.ctl.update(); this.comp.render(); }
+      else { this.follow(); this.ctl.update(); this.comp.render(); }
     } catch (e) {
       this.showError(e); this.recover();
     }
