@@ -9,7 +9,7 @@ export default function ViewSwitch() {
   const setAllHidden = useLayout((s) => s.setAllHidden), resetLayout = useLayout((s) => s.reset);
   const [open, setOpen] = useState(false);
   return (
-    <div className="vswitch">
+    <div className={'vswitch' + (mode === 'impact' ? ' low' : '')}>
       {mode === 'orbit' && (
         <>
           <button className={view === 'earth' ? 'sel' : ''} onClick={() => setView('earth')}>Earth view</button>
