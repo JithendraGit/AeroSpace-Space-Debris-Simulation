@@ -1,3 +1,4 @@
+import { useSim } from '../state/simulationStore.js';
 export class EngineBridge {
   constructor(onFrame, onTrack, onResult) {
     this.onResult = onResult; this.mc = null;
@@ -7,6 +8,7 @@ export class EngineBridge {
       else if (data.type === 'track') onTrack(data);
       else if (data.type === 'compare') onResult({ kind: 'compare', data });
       else if (data.type === 'mcstate') this.runForecast(data);
+      else if (data.type === 'ready') useSim.setState({ catalogIds: Array.from(data.ids || []) });
     };
     this.w.postMessage({ type: 'init' });
   }

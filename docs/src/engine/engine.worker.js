@@ -79,7 +79,7 @@ async function boot() {
   console.log(mode.real
     ? `[engine] REAL catalog: ${objs.length} objects (skipped ${mode.skipped})`
     : '[engine] synthetic fallback (could not load /data/debris.json)');
-  postMessage({ type: 'ready', n: objs.length, ...mode });
+    postMessage({ type: 'ready', n: objs.length, ...mode, ids: objs.map((o) => o.norad ?? -1) });
 }
 
 function advance(h) {
