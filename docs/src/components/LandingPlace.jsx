@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSim } from '../state/simulationStore.js';
 import { loadRealData } from '../data/realData.js';
-import { simulateEntry, placeName } from '../engine/whereItLands.js';
+import { placeName } from '../engine/whereItLands.js';
 
 let borders = null;
 function loadBorders() {
@@ -11,41 +11,55 @@ function loadBorders() {
   return borders;
 }
 const fmt = (p) => `${Math.abs(p.lat).toFixed(1)}° ${p.lat >= 0 ? 'N' : 'S'}, ${Math.abs(p.lon).toFixed(1)}° ${p.lon >= 0 ? 'E' : 'W'}`;
+const LABEL = { 0.7: 'Less drag', 1: 'Best estimate', 1.3: 'More drag' };
 
 export default function LandingPlace() {
   const impact = useSim((s) => s.impact);
   const [out, setOut] = useState(null);
 
   useEffect(() => {
-    let live = true;
+    let live = true, worker = null;
     setOut(null);
     if (!impact) return undefined;
-    const { info, model } = impact;
-    (async () => {
-      const [cat, [countries, states]] = await Promise.all([loadRealData(), loadBorders()]);
-      const d = cat.debris?.find((x) => x.id === info.norad);
-      if (!d) throw new Error('no catalog entry');
-      const run = simulateEntry({ lat: info.lat * 180 / Math.PI, lon: info.lon * 180 / Math.PI, inclination: d.i, beta: model.beta });
-      const lands = model.nSurv > 0;
-      const point = lands ? run.impact : run.breakup;
-      if (live) setOut({ lands, point, place: placeName(point, countries, states) });
-    })().catch(() => { if (live) setOut({ error: true }); });
-    return () => { live = false; };
+    const fail = () => { if (live) setOut({ error: true }); };
+    Promise.all([loadRealData(), loadBorders()]).then(([cat, [countries, states]]) => {
+      if (!live) return;
+      const d = cat.debris?.find((x) => x.id === impact.info.norad);
+      if (!d) { fail(); return; }
+      worker = new Worker(new URL('../engine/predict.worker.js', import.meta.url), { type: 'module' });
+      worker.onerror = fail;
+      worker.onmessage = ({ data }) => {
+        if (!live) return;
+        if (data.error) { fail(); return; }
+        setOut({ runs: data.runs.map((r) => (r.days === null ? r : { ...r, place: placeName(r, countries, states) })) });
+      };
+      worker.postMessage(d);
+    }).catch(fail);
+    return () => { live = false; worker?.terminate(); };
   }, [impact]);
 
   if (!impact) return null;
+  const falls = out?.runs?.filter((r) => r.days !== null) || [];
   return (
     <div style={{ border: '1px solid #ff6b35', borderRadius: 8, padding: 12, marginBottom: 12 }}>
-      {!out && 'Running RK4 reentry...'}
-      {out?.error && 'Place name is not available for this object.'}
-      {out && !out.error && (
-        <>
-          <div>{out.lands ? 'Surviving pieces would land near' : 'It would burn up above'}</div>
-          <b style={{ color: '#ffb627', fontSize: 20 }}>{out.place}</b>
-          <div>{fmt(out.point)}</div>
-          <small>What-if scenario: reentry starting above its current position. Not a prediction.</small>
-        </>
+      <b>RK4 reentry prediction</b>
+      {!out && <div>Flying the orbit forward up to 90 days...</div>}
+      {out?.error && <div>No prediction is available for this object.</div>}
+      {out?.runs && !falls.length && (
+        <div>Still in orbit after 90 days (about {Math.round(out.runs[1].alt)} km up), so no impact place can be predicted.</div>
       )}
+      {falls.length > 0 && out.runs.map((r) => (
+        <div key={r.k} style={{ marginTop: 8 }}>
+          <small>{LABEL[r.k]}</small>
+          {r.days === null ? <div>Still in orbit after 90 days</div> : (
+            <>
+              <div style={{ color: '#ffb627', fontWeight: 700 }}>{r.place}</div>
+              <small>{fmt(r)}, in {r.days.toFixed(1)} days</small>
+            </>
+          )}
+        </div>
+      ))}
+      {falls.length > 0 && <small>Point under the 78 km breakup height. Small drag changes move it a long way.</small>}
     </div>
   );
 }

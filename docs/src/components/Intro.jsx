@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRealData } from '../data/realData.js';
+import { useSim } from '../state/simulationStore.js';
 
 export default function Intro() {
   const [phase, setPhase] = useState('show');
-  const [count, setCount] = useState(null);
+  const [loaded, setCount] = useState(null);
+  const ids = useSim((s) => s.catalogIds);
+  const count = loaded && ids ? ids.length : loaded; // same total as the rest of the site
   const done = useRef(false), finishRef = useRef(() => {});
 
   useEffect(() => {

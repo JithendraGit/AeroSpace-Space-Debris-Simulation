@@ -3,7 +3,7 @@ import './AdvancedPanels.css';
 import { useSim } from '../state/simulationStore.js';
 
 export default function TelemetryPanel() {
-  const { simTime, warp, paused, reentered, events } = useSim();
+  const { simTime, warp, paused, reentered, events, catalogIds } = useSim();
   const d = Math.floor(simTime / 86400), h = Math.floor((simTime % 86400) / 3600);
   return (
     <section className="card tel2">
@@ -11,7 +11,7 @@ export default function TelemetryPanel() {
       <dl className="num">
         <dt>Elapsed</dt><dd>{d} d {h} h</dd>
         <dt>Speed</dt><dd>{warp}x{paused ? ' (paused)' : ''}</dd>
-        <dt>Objects tracked</dt><dd>3,000</dd>
+        <dt>Objects tracked</dt><dd>{catalogIds ? catalogIds.length.toLocaleString() : '...'}</dd>
         <dt>Burned up</dt><dd>{reentered}</dd>
       </dl>
       {events.length > 0 && (

@@ -4,7 +4,7 @@ import { useLayout } from '../state/layoutStore.js';
 import { loadRealData } from '../data/realData.js';
 
 const TYPE_LABEL = { DEB: 'Debris', PAY: 'Payload', 'R/B': 'Rocket body', UNK: 'Unknown' };
-const GROUP_LABEL = { 'fengyun-1c': 'FENGYUN 1C', 'iridium-33': 'IRIDIUM 33', 'cosmos-2251': 'COSMOS 2251', 'cosmos-1408': 'COSMOS 1408', decaying: 'Decay list' };
+const GROUP_LABEL = { 'fengyun-1c': 'FENGYUN 1C', 'iridium-33': 'IRIDIUM 33', 'cosmos-2251': 'COSMOS 2251', 'cosmos-1408': 'COSMOS 1408', decaying: 'Decay list', 'new-debris': 'New debris' };
 // Payloads that share a family name, so people do not think it is one lone satellite
 const FAMILY = {
   'FENGYUN 1C': 'Fengyun series: Chinese weather satellites',

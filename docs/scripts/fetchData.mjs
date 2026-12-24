@@ -34,7 +34,9 @@ const SOURCES = [
     gp: 'GROUP=cosmos-2251-debris', sc: 'GROUP=cosmos-2251-debris' },
   { key: 'cosmos-1408', label: 'COSMOS 1408 debris (2021 ASAT test)',
     gp: 'NAME=' + encodeURIComponent('COSMOS 1408 DEB'),
-    sc: 'NAME=' + encodeURIComponent('COSMOS 1408 DEB') + '&ONORBIT=1' },
+    sc: 'NAME=' + encodeURIComponent('COSMOS 1408 DEB') + '&ONORBIT=1', optional: true },
+  { key: 'new-debris', label: 'Debris cataloged in the last 30 days', optional: true,
+    gp: 'GROUP=last-30-days', sc: null, only: / DEB\b/ },
   { key: 'decaying', label: 'Potential decays (18 SDS list)',
     gp: 'SPECIAL=DECAYING', sc: null },   // SATCAT has no SPECIAL=DECAYING query
 ];
@@ -122,6 +124,7 @@ async function buildDebris(meta) {
   const byId = new Map();
   for (const src of SOURCES) {
     console.log(`\n[${src.key}] ${src.label}`);
+    try {
     const gp = await fetchCached(`gp_${src.key}`, `${GP_BASE}?${src.gp}&FORMAT=CSV`, CT_MAX_AGE, { polite: true });
     const gpRows = csvToObjects(gp.text, GP_REQUIRED, `GP ${src.key}`);
     meta.sources.push({ key: src.key, kind: 'GP', url: gp.url, fetchedAt: gp.fetchedAt, fromCache: gp.fromCache, rows: gpRows.length });
@@ -139,6 +142,7 @@ async function buildDebris(meta) {
       if (byId.has(id)) { if (src.key === 'decaying') byId.get(id).decaying = true; continue; }
       const n = num(r.MEAN_MOTION), e = num(r.ECCENTRICITY);
       if (n === null || e === null || n <= 0) continue;
+      if (src.only && !src.only.test(r.OBJECT_NAME)) continue;
       const a = Math.cbrt(MU / Math.pow((n * 2 * Math.PI) / 86400, 2));  // km, from mean motion
       const bstar = num(r.BSTAR);
       const s = scMap.get(id);
@@ -152,9 +156,13 @@ async function buildDebris(meta) {
         apogeeKm: +(a * (1 + e) - RE).toFixed(1),
         // Cd*A/m [m^2/kg] from B* = (rho0/2) * Cd*A/m. B* also absorbs fit error -> rough.
         cdAm: bstar !== null && bstar > 0 ? +((2 * bstar) / RHO0).toFixed(5) : null,
-        type: s?.OBJECT_TYPE ?? null, owner: s?.OWNER ?? null, rcs: num(s?.RCS),
+        type: s?.OBJECT_TYPE ?? (src.only ? 'DEB' : null), owner: s?.OWNER ?? null, rcs: num(s?.RCS),
         launch: s?.LAUNCH_DATE || null, decay: s?.DECAY_DATE || null,
       });
+    }
+    } catch (err) {
+      if (!src.optional) throw err; // an empty optional list must not stop the daily update
+      console.log(`  skipped ${src.key}: ${err.message.split('\n')[0]}`);
     }
   }
   return [...byId.values()];

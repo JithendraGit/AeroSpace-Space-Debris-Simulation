@@ -7,7 +7,7 @@ import { EngineBridge } from '../engine/EngineBridge.js';
 import { useSim } from '../state/simulationStore.js';
 import { useSelection } from '../state/selectionStore.js';
 
-const N = 3000;
+const N = 6000;
 
 export default function Viewport3D() {
   const ref = useRef();

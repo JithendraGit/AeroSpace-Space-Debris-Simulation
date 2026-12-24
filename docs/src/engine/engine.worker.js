@@ -5,7 +5,7 @@ import { euler, rk2, rk4 } from './integrators.js';
 import { elementsFrom } from './elements.js';
 import { makeSatrec, sgp4State } from '../data/sgp4Truth.js';
 
-const CAP = 3000, STEP_MIN = 5, STEP_MAX = 60, TYPES = ['fragment', 'rocket body', 'payload'];
+const CAP = 6000, STEP_MIN = 5, STEP_MAX = 60, TYPES = ['fragment', 'rocket body', 'payload'];
 let objs = [], jd0 = 0, t0ms = 0, gmst0 = 0, tSim = 0, tState = 0, reentered = 0, events = [];
 let ready = false, booting = false, mode = { real: false, source: 'synthetic', skipped: 0, total: 0 };
 const wrap = (r) => ((((r + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
