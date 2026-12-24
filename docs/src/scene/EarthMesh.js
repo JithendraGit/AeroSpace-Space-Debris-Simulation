@@ -5,7 +5,7 @@ import fragmentShader from './shaders/earth.frag.glsl?raw';
 export const SUN = new THREE.Vector3(1, 0.3, 0.5).normalize();
 
 const loader = new THREE.TextureLoader();
-const tex = (name) => { const t = loader.load(`/textures/${name}`); t.anisotropy = 8; return t; };
+const tex = (name) => { const t = loader.load(`${import.meta.env.BASE_URL}textures/${name}`); t.anisotropy = 8; return t; };
 
 const CLOUD_FRAG = `
 varying vec3 vN; varying vec3 vW; varying vec2 vUv;
