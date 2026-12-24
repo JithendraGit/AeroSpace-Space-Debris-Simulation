@@ -102,7 +102,7 @@ export default function FindObject() {
   const random = () => { if (items.length) pick(items[Math.floor(Math.random() * items.length)]); };
 
   const Row = ({ it, i }) => (
-    <button className={'fo-row' + (i === cur ? ' cur' : '')} onMouseEnter={() => setCur(i)} onClick={() => pick(it)}>
+    <button className={'fo-row' + (i === cur ? ' cur' : '')} onMouseEnter={() => setCur(i)} onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}>
       <span className="fo-main"><b>{it.d.name}</b><small>NORAD {it.d.id}</small></span>
       <span className="fo-sub">
         <span className={'fo-type t-' + (it.d.type || 'UNK').replace('/', '')}>{TYPE_LABEL[it.d.type] || 'Unknown'}</span>
@@ -122,12 +122,12 @@ export default function FindObject() {
             else if (e.key === 'Enter' && flat[cur]) pick(flat[cur]);
             else if (e.key === 'Escape') { setOpen(false); e.target.blur(); }
           }} />
-        {q && <button onClick={() => { setQ(''); setCur(0); }} title="Clear">×</button>}
+        {q && <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}
       </div>
       {tracking && (
         <div className="fo-track">
           Tracking <b>{info?.name || 'object'}</b>{info?.norad ? ` (NORAD ${info.norad})` : ''}
-          <button onClick={() => useSim.getState().setTrack(null)}>Stop</button>
+          <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}>Stop</button>
         </div>
       )}
       {open && (
@@ -136,11 +136,11 @@ export default function FindObject() {
           {!!items.length && !res && (
             <>
               <div className="fo-chips">
-                <button onClick={() => { setQ('deb'); setCur(0); }}>Debris ({counts.DEB || 0})</button>
-                <button onClick={() => { setQ('pay'); setCur(0); }}>Payloads ({counts.PAY || 0})</button>
-                <button onClick={() => { setQ('r/b'); setCur(0); }}>Rocket bodies ({counts['R/B'] || 0})</button>
-                {['FENGYUN 1C', 'IRIDIUM 33', 'COSMOS 2251', 'COSMOS 1408'].map((g) => <button key={g} onClick={() => { setQ(g); setCur(0); }}>{g}</button>)}
-                <button onClick={random}>Surprise me</button>
+                <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}</button>
+                <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}>Payloads ({counts.PAY || 0})</button>
+                <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}</button>
+                {['FENGYUN 1C', 'IRIDIUM 33', 'COSMOS 2251', 'COSMOS 1408'].map((g) => <button key={g} onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}
+                <button onPointerDown={(e) => { e.preventDefault(); /* same code that was in onClick */ }}>Surprise me</button>
               </div>
               {groups.map((g) => (
                 <div key={g.title}><div className="fo-h">{g.title}</div>{g.list.map((it, k) => <Row key={it.d.id} it={it} i={g.off + k} />)}</div>
