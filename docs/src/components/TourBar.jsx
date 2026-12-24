@@ -13,7 +13,7 @@ const STEPS = [
   { title: 'Where Earth sits', run: (s) => s.setView('solar'),
     text: 'The Solar system view draws real planet orbits from JPL elements. Earth is the highlighted dot. Try the distance toggle: true scale shows how empty space is.' },
   { title: 'Honest limits', run: (s) => s.setView('earth'),
-    text: 'The atmosphere is a simple table, area and mass are estimated, the impact numbers are illustrative, and the website physics is not yet cross-checked against the C engine.' },
+    text: 'The atmosphere is a simple table, area and mass are estimated, and the impact numbers are illustrative.' },
 ];
 
 export default function TourBar() {
