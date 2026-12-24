@@ -3,6 +3,7 @@ import Viewport3D from './components/Viewport3D.jsx';
 import ObjectInspector from './components/ObjectInspector.jsx';
 import { ImpactHUD } from './components/ImpactPanel.jsx';
 import ImpactStory from './components/ImpactStory.jsx';
+import LandingPlace from './components/LandingPlace.jsx';
 import ImpactFacts from './components/ImpactFacts.jsx';
 import ImpactCallout from './components/ImpactCallout.jsx';
 import TimeControls from './components/TimeControls.jsx';
@@ -86,7 +87,7 @@ export default function App() {
         </div>
         {mode === 'impact' ? (
           <>
-            <Win id="impact" title="Impact explanation" index={0} noHide><ImpactStory /></Win>
+            <Win id="impact" title="Impact explanation" index={0} noHide><LandingPlace /><ImpactStory /></Win>
             <Win id="impactfacts" title="Live reentry data" index={1} noHide><ImpactFacts /></Win>
           </>
         ) : (
