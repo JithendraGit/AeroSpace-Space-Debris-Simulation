@@ -19,7 +19,9 @@ export class SceneManager {
     this.r.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(45, 1, 0.01, 400);
-    this.cam.position.set(2.6, 1.2, 2.6);
+    this.cam.position.set(3.5, 1.2, 0);
+    // Screen "up" = straight up from Earth's path around the Sun, so the spin axis (scene y) leans 23.4 degrees
+    this.cam.up.set(0, Math.cos(23.44 * Math.PI / 180), Math.sin(23.44 * Math.PI / 180));
     this.ctl = new OrbitControls(this.cam, canvas);
     this.ctl.enableDamping = true; this.ctl.minDistance = 1.3;
 
