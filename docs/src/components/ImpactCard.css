@@ -1,0 +1,8 @@
+.ic { padding: 14px; display: flex; flex-direction: column; gap: 12px; color: var(--text); }
+.ic h2, .ic h3 { margin: 0 0 8px; } .ic h2 { font-size: 20px; } .ic h3 { font-size: 16px; }
+.ic section, .ic details { background: #121a33; border: 1px solid #2a3762; border-radius: 14px; padding: 14px; }
+.ic > div:not([class]) { margin-bottom: 0 !important; }
+.ic p { margin: 8px 0; line-height: 1.45; } .ic ol { padding-left: 20px; line-height: 1.45; }
+.ic summary { cursor: pointer; font-weight: 700; min-height: 28px; }
+.ic-stats { display: flex; justify-content: space-between; font-size: 13px; } .ic-stats b { display: block; font-size: 18px; }
+.ic-tag { display: inline-block; padding: 4px 10px; border-radius: 20px; color: #06101c; font-weight: 700; }

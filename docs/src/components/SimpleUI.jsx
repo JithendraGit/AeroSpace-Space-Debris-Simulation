@@ -31,8 +31,8 @@ export default function SimpleUI({ onClassic }) {
   const { selected, info, view, setView, setTour, resetView, startImpact, catalogIds, setSelected, setTrack } = useSim();
   const setZen = useLayout((s) => s.setZen);
   const [open, setOpen] = useState(false), [topic, setTopic] = useState(null), [panel, setPanel] = useState(null);
-  const [debris, setDebris] = useState([]);
-  useEffect(() => { loadRealData().then((d) => setDebris(d.debris || [])); }, []);
+  const [debris, setDebris] = useState([]), [stamp, setStamp] = useState(null);
+  useEffect(() => { loadRealData().then((d) => { setDebris(d.debris || []); setStamp(d.meta?.generatedAt || null); }); }, []);
 
   const lowest = () => {
     const index = new Map((catalogIds || []).map((id, i) => [id, i]));
@@ -53,6 +53,7 @@ export default function SimpleUI({ onClassic }) {
             <>
               <h2>{catalogIds ? catalogIds.length.toLocaleString() : '...'} pieces tracked</h2>
               <p>Tap a glowing dot or use search.</p>
+              {stamp && <small>Data downloaded {new Date(stamp).toLocaleString()}</small>}
               <button className="su-main" onClick={lowest}>Show one close to falling</button>
             </>
           )}

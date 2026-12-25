@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ImpactCard from './components/ImpactCard.jsx';
 import SimpleUI from './components/SimpleUI.jsx';
 import Viewport3D from './components/Viewport3D.jsx';
 import ObjectInspector from './components/ObjectInspector.jsx';
@@ -90,7 +91,7 @@ export default function App() {
           <button onClick={() => floatAll(ids)} title="Pull every panel out into a floating window">Float all</button>
           <button onClick={() => setDockHidden(true)} title="Collapse this column">Collapse</button>
         </div>
-        {mode === 'impact' ? (
+        {mode === 'impact' && !classic ? <ImpactCard /> : mode === 'impact' ? (
           <>
             <Win id="impact" title="Impact explanation" index={0} noHide><LandingPlace /><ImpactStory /></Win>
             <Win id="impactfacts" title="Live reentry data" index={1} noHide><ImpactFacts /></Win>

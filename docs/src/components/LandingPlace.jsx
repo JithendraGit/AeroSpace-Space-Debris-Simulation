@@ -13,7 +13,7 @@ function loadBorders() {
 const fmt = (p) => `${Math.abs(p.lat).toFixed(1)}° ${p.lat >= 0 ? 'N' : 'S'}, ${Math.abs(p.lon).toFixed(1)}° ${p.lon >= 0 ? 'E' : 'W'}`;
 const LABEL = { 0.7: 'Less drag', 1: 'Best estimate', 1.3: 'More drag' };
 
-export default function LandingPlace() {
+export default function LandingPlace({ onResult }) {
   const impact = useSim((s) => s.impact);
   const [out, setOut] = useState(null);
 
@@ -31,7 +31,9 @@ export default function LandingPlace() {
       worker.onmessage = ({ data }) => {
         if (!live) return;
         if (data.error) { fail(); return; }
-        setOut({ runs: data.runs.map((r) => (r.days === null ? r : { ...r, place: placeName(r, countries, states) })) });
+        const runs = data.runs.map((r) => (r.days === null ? r : { ...r, place: placeName(r, countries, states) }));
+        setOut({ runs });
+        onResult?.(runs);
       };
       worker.postMessage(d);
     }).catch(fail);

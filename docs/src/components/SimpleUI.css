@@ -9,10 +9,10 @@
 .su-steps { display: flex; gap: 10px; font-size: 12px; opacity: 0.9; }
 .su-steps .on { color: var(--cyan); font-weight: 700; }
 .su-stats { display: flex; gap: 24px; } .su-stats b { display: block; font-size: 22px; }
-.su-drawer { top: 76px; right: 16px; bottom: 90px; width: min(400px, calc(100% - 32px)); display: flex; flex-direction: column; }
+.su-drawer { right: 16px; bottom: 90px; max-height: calc(100% - 166px); width: min(400px, calc(100% - 32px)); display: flex; flex-direction: column; }
 .su-head { display: flex; align-items: center; gap: 8px; } .su-head h2 { flex: 1; }
 .su-body { overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.su-body > * { flex-shrink: 0; }
+.su-body > * { flex-shrink: 0; height: auto; min-height: 0; }
 .su-body .su-item { text-align: left; padding: 12px 16px; } .su-item small { display: block; opacity: 0.75; }
 .su-body .insp { border: 0; padding: 0; }
 .su-nav { position: absolute; z-index: 6; left: 16px; bottom: 16px; right: 100px; display: flex; gap: 8px; overflow-x: auto; }
@@ -21,6 +21,6 @@
 body.zen .su-card, body.zen .su-nav { display: none; }
 @media (max-width: 800px) {
   .su-tile { left: 8px; right: 8px; bottom: 76px; width: auto; }
-  .su-drawer { left: 8px; right: 8px; top: 35%; bottom: 76px; width: auto; }
+  .su-drawer { left: 8px; right: 8px; bottom: 76px; width: auto; max-height: 65%; }
   .su-nav { left: 8px; bottom: 12px; right: 84px; }
 }
