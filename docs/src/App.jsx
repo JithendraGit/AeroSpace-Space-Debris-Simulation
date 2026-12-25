@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import SimpleUI from './components/SimpleUI.jsx';
 import Viewport3D from './components/Viewport3D.jsx';
 import ObjectInspector from './components/ObjectInspector.jsx';
 import { ImpactHUD } from './components/ImpactPanel.jsx';
@@ -38,9 +39,11 @@ export default function App() {
   const setZen = useLayout((s) => s.setZen), setDockW = useLayout((s) => s.setDockW), setDockHidden = useLayout((s) => s.setDockHidden);
   const floatAll = useLayout((s) => s.floatAll);
 
+  const [classic, setClassic] = useState(false);   // false = the simple screen
+  const simple = !classic && mode !== 'impact';
   const ids = mode === 'impact' ? ['impact', 'impactfacts'] : ORBIT_IDS;
   const docked = ids.filter((id) => !wins[id]?.hidden && !wins[id]?.float).length;
-  const cols = zen || dockHidden || docked === 0 ? 0 : dockW;   // the whole column disappears when nothing is docked in it
+  const cols = simple || zen || dockHidden || docked === 0 ? 0 : dockW;   // the whole column disappears when nothing is docked in it
 
   useEffect(() => { document.body.classList.toggle('zen', zen); }, [zen]);
   useEffect(() => {
@@ -60,16 +63,18 @@ export default function App() {
   }
 
   return (
-    <div className="app" style={{ gridTemplateColumns: `1fr ${cols}px`, '--win-a': opacity }}>
+    <div className={'app' + (simple ? ' simple' : '')} style={{ gridTemplateColumns: simple ? '1fr' : `1fr ${cols}px`, '--win-a': opacity }}>
       <div className="view">
         <Viewport3D />
-        <ViewSwitch />
+        {!simple && <ViewSwitch />}
+        {simple && mode === 'orbit' && <SimpleUI onClassic={() => setClassic(true)} />}
+        {classic && mode === 'orbit' && <button className="su-classic" onClick={() => setClassic(false)}>Simple view</button>}
         <FindObject />
         <SolarHUD />
         <TourBar />
         {mode === 'impact' && <ImpactHUD />}
         {mode === 'impact' && <ImpactCallout />}
-        {mode === 'orbit' && (
+        {classic && mode === 'orbit' && (
           <Win id="controls" title="Time controls" index={0} noDock
             defaultPos={() => ({ x: 16, y: Math.max(90, window.innerHeight - 100), w: 560 })}>
             <div className="bar bar-in"><TimeControls /><HazardOverlayToggle /></div>
@@ -78,7 +83,7 @@ export default function App() {
         <div className={'fade' + (fade ? ' on' : '')} />
       </div>
 
-      <div className="side">
+      {!simple && <div className="side">
         <div className="dock-grip" onPointerDown={startResize} title="Drag to resize the panel column" />
         <div className="dock-bar">
           <span>Panels</span>
@@ -106,9 +111,9 @@ export default function App() {
             <Win id="ownership" title="Ownership" index={12} defaultMin><OwnershipDashboard /></Win>
           </>
         )}
-      </div>
+      </div>}
 
-      {dockHidden && !zen && <button className="dock-tab" onClick={() => setDockHidden(false)}>Panels</button>}
+      {!simple && dockHidden && !zen && <button className="dock-tab" onClick={() => setDockHidden(false)}>Panels</button>}
       {zen && <button className="zen-btn" onClick={() => setZen(false)}>Show UI (H)</button>}
       <ChatBot />
       <Intro />
