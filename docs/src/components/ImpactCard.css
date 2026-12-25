@@ -6,3 +6,5 @@
 .ic summary { cursor: pointer; font-weight: 700; min-height: 28px; }
 .ic-stats { display: flex; justify-content: space-between; font-size: 13px; } .ic-stats b { display: block; font-size: 18px; }
 .ic-tag { display: inline-block; padding: 4px 10px; border-radius: 20px; color: #06101c; font-weight: 700; }
+/* "All numbers" stays inside its card instead of floating over the others */
+.ic .ifacts { position: static; width: auto; max-width: none; border: 0; background: transparent; padding: 8px 0 0; overflow-x: auto; }

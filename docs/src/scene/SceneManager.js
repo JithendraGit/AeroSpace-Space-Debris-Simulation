@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createComposer } from './postprocessing/ComposerSetup.js';
 import { createEarth } from './EarthMesh.js';
+import { createAxis } from './AxisOverlay.js';
 import { createDebris } from './DebrisInstancedMesh.js';
 import { createFootprint } from './HazardCorridor.js';
 import { createStarfield } from './Starfield.js';
@@ -26,6 +27,7 @@ export class SceneManager {
     this.stars = createStarfield(); this.trail = createTrail(); this.bulge = createBulgeOverlay();
     this.sky = createSolarBackdrop();
     this.scene.add(this.stars, this.sky, this.earth, this.bulge, this.debris, this.foot, this.trail);
+    this.scene.add(createAxis());
     this.comp = createComposer(this.r, this.scene, this.cam);
 
     this.impact = new ImpactScene();

@@ -67,12 +67,12 @@ export default function App() {
     <div className={'app' + (simple ? ' simple' : '')} style={{ gridTemplateColumns: simple ? '1fr' : `1fr ${cols}px`, '--win-a': opacity }}>
       <div className="view">
         <Viewport3D />
-        {!simple && <ViewSwitch />}
+        {classic && <ViewSwitch />}
         {simple && mode === 'orbit' && <SimpleUI onClassic={() => setClassic(true)} />}
         {classic && mode === 'orbit' && <button className="su-classic" onClick={() => setClassic(false)}>Simple view</button>}
         <FindObject />
         <SolarHUD />
-        <TourBar />
+        {mode === 'orbit' && <TourBar />}
         {mode === 'impact' && <ImpactHUD />}
         {mode === 'impact' && <ImpactCallout />}
         {classic && mode === 'orbit' && (

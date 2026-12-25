@@ -43,6 +43,8 @@ export default function SimpleUI({ onClassic }) {
   const picked = selected !== null && info;
   const step = picked ? 1 : 0;
   const Panel = panel?.[1];
+  const incl = picked ? debris.find((d) => d.id === info.norad)?.i : null;
+  const maxLat = incl == null ? null : Math.min(incl, 180 - incl);
 
   return (
     <>
@@ -63,6 +65,7 @@ export default function SimpleUI({ onClassic }) {
               {info.dead ? <p>It has burned up. Pick another dot.</p> : (
                 <>
                   <div className="su-stats"><div><b>{Math.round(info.alt)} km</b>high</div><div><b>{info.vel.toFixed(1)} km/s</b>speed</div></div>
+                  {maxLat !== null && <small>Its orbit is tilted {incl.toFixed(0)}°, so it never goes closer to a pole than {(90 - maxLat).toFixed(0)}° of latitude (about {Math.round((90 - maxLat) * 111).toLocaleString()} km on the ground).</small>}
                   <button className="su-main" onClick={() => startImpact(info)}>Where could it come down?</button>
                   <button onClick={() => { setOpen(true); setTopic(TOPICS[0]); }}>More about it</button>
                 </>

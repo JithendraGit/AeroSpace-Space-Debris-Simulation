@@ -152,8 +152,6 @@ export class ImpactScene {
     });
     [0, 12, 50, 85, 100, 120].forEach((h) => {
       this.scene.add(arc(-90, 170, h, -8, h === 100 ? 0xffffff : 0x8fb4ff, h === 100 ? 0.55 : 0.3));
-      const lb = labelSprite(`${h} km  |  air ${fmtRho(rho(h))} kg/m3${h === 100 ? '  (Karman line)' : ''}`, '#9fb8e8', 19);
-      lb.position.copy(toWorld(-70, h / 10 + 0.5, -8)); this.scene.add(lb);
     });
     this.arcEntry = arc(-90, 170, 120, 0, 0x4fd8e8, 0.55);
     this.arcBreak = arc(-90, 170, 78, 0, 0xffb627, 0.7);
