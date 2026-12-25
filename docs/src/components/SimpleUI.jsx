@@ -5,6 +5,7 @@ import { useLayout } from '../state/layoutStore.js';
 import { loadRealData } from '../data/realData.js';
 import { objectLabel } from '../utils/objectLabel.js';
 import ObjectInspector from './ObjectInspector.jsx';
+import TiltPanel from './TiltPanel.jsx';
 import OrbitalElements from './OrbitalElements.jsx';
 import ReentryForecast from './ReentryForecast.jsx';
 import SGP4DeltaChart from './SGP4DeltaChart.jsx';
@@ -21,7 +22,7 @@ import TelemetryPanel from './TelemetryPanel.jsx';
 
 const Time = () => <div className="bar-in"><TimeControls /><HazardOverlayToggle /></div>;
 const TOPICS = [
-  ['This object', 'Everything about the dot you picked', [['All details', ObjectInspector], ['Orbit shape', OrbitalElements], ['Reentry forecast', ReentryForecast], ['Check against SGP4', SGP4DeltaChart]]],
+  ['This object', 'Everything about the dot you picked', [['All details', ObjectInspector], ['Orbit shape', OrbitalElements], ['Tilt and path', TiltPanel], ['Reentry forecast', ReentryForecast], ['Check against SGP4', SGP4DeltaChart]]],
   ['Experiments', 'Change something and see what happens', [['What pushes on it', PerturbationLab], ['Change its mass', MassLab], ['Compare math methods', IntegratorLab]]],
   ['Big picture', 'All the debris together', [['Crowded heights', KesslerPanel], ['Who owns it', OwnershipDashboard], ['Ground station', GroundStationTool]]],
   ['Simulation', 'Time, forces and status', [['Time controls', Time], ['Force model', ForceModelPanel], ['Status', TelemetryPanel]]],
