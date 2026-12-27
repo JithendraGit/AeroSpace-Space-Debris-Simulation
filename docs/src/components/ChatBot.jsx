@@ -2,6 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import './ChatBot.css';
 import { useSim } from '../state/simulationStore.js';
 import { smartAnswer } from '../chat/chatLogic.js';
+import { AI_URL } from '../chat/aiConfig.js';
+
+// Sends the question plus this project's own answer and live numbers, so the AI stays grounded
+async function askAI(question, level, notes, info, history) {
+  const object = info && !info.dead
+    ? `${info.name || 'object'}, NORAD ${info.norad}, altitude ${Math.round(info.alt)} km, speed ${info.vel.toFixed(2)} km/s` : 'none selected';
+  const res = await fetch(AI_URL, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ question, level, notes, object, history }),
+  });
+  if (!res.ok) throw new Error(`AI ${res.status}`);
+  const { answer } = await res.json();
+  if (!answer) throw new Error('empty answer');
+  return answer;
+}
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const GREETING = 'Ask me anything about this project or about space debris. Select a dot and ask about it ("What is the mass of this object?"). I can also do quick math ("orbital speed at 800 km") and control the site ("show me the solar system").';
@@ -34,23 +49,35 @@ export default function ChatBot() {
   const [input, setInput] = useState('');
   const [rel, setRel] = useState([]);
   const [listening, setListening] = useState(false);
+  const [busy, setBusy] = useState(false);
   const info = useSim((s) => s.info);
   const endRef = useRef(null), last = useRef(null);
 
+  useEffect(() => {
+    document.body.classList.toggle('chat-open', open);
+    return () => document.body.classList.remove('chat-open');
+  }, [open]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, open]);
   const push = (role, text, src) => setMsgs((m) => [...m, { role, text, src }]);
 
-  function send(text) {
+  async function send(text) {
     const q = (text ?? input).trim();
-    if (!q) return;
+    if (!q || busy) return;
     setInput('');
     push('user', q);
     const act = tryAction(q);
     if (act) { push('assistant', act, 'action'); setRel([]); return; }
     const r = smartAnswer(q, { level, info, last: last.current });
     last.current = { q, topic: r.topic };
-    push('assistant', r.text, r.kind);
     setRel(r.related || []);
+    if (!AI_URL) { push('assistant', r.text, r.kind); return; }
+    setBusy(true);
+    try {
+      const history = msgs.slice(1).slice(-4).map((m) => ({ role: m.role, content: m.text.slice(0, 600) }));
+      push('assistant', await askAI(q, level, r.text, info, history), 'ai');
+    } catch {
+      push('assistant', `${r.text}\n\n(The AI is unavailable right now, so this is the built-in answer.)`, r.kind);
+    } finally { setBusy(false); }
   }
 
   function listen() {
@@ -71,12 +98,12 @@ export default function ChatBot() {
 
   return (
     <>
-      <button className="cb-fab" onClick={() => setOpen((o) => !o)} aria-label="Open project assistant">{open ? '×' : 'Ask'}</button>
+      <button className="cb-fab" onClick={() => setOpen((o) => !o)} aria-label="Open project assistant">{open ? '×' : '✦ Ask AI'}</button>
       {open && (
         <div className="cb-panel" role="dialog" aria-label="Project assistant">
           <div className="cb-head">
             <b>Project assistant</b>
-            <span className="cb-badge on">Works offline</span>
+            <span className="cb-badge on">{AI_URL ? 'AI · can make mistakes' : 'Offline answers'}</span>
           </div>
           <div className="cb-modes">
             <button className={level === 'simple' ? 'sel' : ''} onClick={() => setLevel('simple')}>Simple</button>
@@ -92,10 +119,11 @@ export default function ChatBot() {
                 {rel.map((t) => <button key={t} onClick={() => send(`Tell me about: ${t}`)}>{t}</button>)}
               </div>
             )}
+            {busy && <div className="cb-msg assistant">Thinking...</div>}
             <div ref={endRef} />
           </div>
           <div className="cb-chips">
-            {chips.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
+            {msgs.length === 1 && chips.slice(0, 3).map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
           </div>
           <div className="cb-input">
             <input value={input} placeholder="Ask a question..." onChange={(e) => setInput(e.target.value)}
