@@ -3,14 +3,15 @@ import './ChatBot.css';
 import { useSim } from '../state/simulationStore.js';
 import { smartAnswer } from '../chat/chatLogic.js';
 import { AI_URL } from '../chat/aiConfig.js';
+import { KNOWLEDGE } from '../chat/projectKnowledge.js';
+import { objectFacts } from '../chat/objectFacts.js';
 
 // Sends the question plus this project's own answer and live numbers, so the AI stays grounded
 async function askAI(question, level, notes, info, history) {
-  const object = info && !info.dead
-    ? `${info.name || 'object'}, NORAD ${info.norad}, altitude ${Math.round(info.alt)} km, speed ${info.vel.toFixed(2)} km/s` : 'none selected';
+  const object = await objectFacts(info);
   const res = await fetch(AI_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({ question, level, notes, object, history }),
+    body: JSON.stringify({ question, level, notes, object, history, knowledge: KNOWLEDGE }),
   });
   if (!res.ok) throw new Error(`AI ${res.status}`);
   const { answer } = await res.json();

@@ -3,6 +3,7 @@ import './ImpactCard.css';
 import { useSim } from '../state/simulationStore.js';
 import { loadRealData } from '../data/realData.js';
 import { objectLabel } from '../utils/objectLabel.js';
+import { analysis } from '../chat/objectFacts.js';
 import LandingPlace from './LandingPlace.jsx';
 import ImpactStory from './ImpactStory.jsx';
 import ImpactFacts from './ImpactFacts.jsx';
@@ -41,6 +42,8 @@ function Card() {
   const mean = (x) => (x.perigeeKm + x.apogeeKm) / 2;
   const near = d ? cat.debris.filter((x) => x.id !== d.id && Math.abs(mean(x) - mean(d)) <= 25).length : 0;
   const p = d ? plan({ model, d, near, runs }) : null;
+
+  if (p) analysis.set(info.norad, { plan: p, runs });
 
   return (
     <div className="ic">
