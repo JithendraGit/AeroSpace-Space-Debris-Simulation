@@ -1,18 +1,17 @@
 // Realism layer for the reentry view: PBR, instanced shards, ocean reflections, god rays, color grade.
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-const BASE = import.meta.env.BASE_URL, R = 637.1, NP = 700;
+const BASE = import.meta.env.BASE_URL, R = 637.1, NP = 260;
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
 
 const RAYS = { uniforms: { tDiffuse: { value: null }, center: { value: new THREE.Vector2(0.5, 0.5) }, power: { value: 0 } }, vertexShader: VS,
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 center; uniform float power; varying vec2 vUv;
-  void main(){ vec4 base = texture2D(tDiffuse, vUv); vec2 step_ = (center - vUv) / 48.0; vec2 p = vUv; vec3 sum = vec3(0.0); float w = 1.0;
-    for (int i = 0; i < 48; i++) { p += step_; sum += max(texture2D(tDiffuse, p).rgb - 1.2, 0.0) * w; w *= 0.93; }
-    gl_FragColor = vec4(base.rgb + sum * 0.022 * power, 1.0); }` };
+  void main(){ vec4 base = texture2D(tDiffuse, vUv); vec2 step_ = (center - vUv) / 20.0; vec2 p = vUv; vec3 sum = vec3(0.0); float w = 1.0;
+    for (int i = 0; i < 20; i++) { p += step_; sum += max(texture2D(tDiffuse, p).rgb - 1.2, 0.0) * w; w *= 0.85; }
+    gl_FragColor = vec4(base.rgb + sum * 0.05 * power, 1.0); }` };
 
 const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: VS,
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
@@ -52,22 +51,23 @@ function environment(renderer) {
 
 function ocean(spec) {
   const geo = new THREE.PlaneGeometry(340, 140, 120, 60), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 40, z = p.getY(i); p.setXYZ(i, x, z, Math.sqrt(R * R - x * x - z * z) - R + 0.04); }
-  const water = new Reflector(geo, { textureWidth: 768, textureHeight: 768, clipBias: 0.003, shader: {
-    name: 'Ocean',
-    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tSpec: { value: null }, inv: { value: new THREE.Matrix3() }, time: { value: 0 } },
-    vertexShader: 'uniform mat4 textureMatrix; varying vec4 vP; varying vec3 vW; void main(){ vP = textureMatrix * vec4(position,1.0); vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse, tSpec; uniform mat3 inv; uniform float time; varying vec4 vP; varying vec3 vW;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 40, z = p.getY(i); p.setXYZ(i, x, Math.sqrt(R * R - x * x - z * z) - R + 0.04, z); }
+  const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { tSpec: { value: spec }, inv: { value: new THREE.Matrix3() }, time: { value: 0 } },
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform sampler2D tSpec; uniform mat3 inv; uniform float time; varying vec3 vW;
     void main(){ vec3 d = inv * normalize(vW - vec3(0.0, -637.1, 0.0));
       float sea = texture2D(tSpec, vec2(fract(atan(d.z, -d.x) / 6.28318), asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5)).r;
-      vec2 w = vec2(sin(vW.x * 2.1 + time) + sin(vW.z * 3.7 - time * 1.3), cos(vW.z * 2.6 + time * 0.8) + cos(vW.x * 4.3 + vW.z)) * 0.0012;
-      vec4 q = vP; q.xy += w * q.w;
-      float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 4.0);
-      gl_FragColor = vec4(texture2DProj(tDiffuse, q).rgb, sea * (0.06 + 0.5 * f)); }` } });
-  water.material.transparent = true; water.material.depthWrite = false;
-  water.material.uniforms.tSpec.value = spec;
-  water.rotation.x = -Math.PI / 2;
-  return water;
+      vec2 q = vW.xz; vec2 g = vec2(0.0);
+      for (int i = 0; i < 5; i++) { float f = 0.7 * pow(1.8, float(i)), a = float(i) * 2.3; vec2 k = vec2(cos(a), sin(a));
+        g += k * cos(dot(q, k) * f + time * (0.8 + 0.3 * float(i))) * 0.09; }
+      g *= 1.0 / (1.0 + distance(cameraPosition, vW) * 0.08);          // calm far water so waves don't tile
+      vec3 n = normalize(vec3(-g.x, 1.0, -g.y)), v = normalize(cameraPosition - vW), sun = normalize(vec3(-0.4, 0.75, 0.5));
+      float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      vec3 c = mix(vec3(0.004, 0.045, 0.12), vec3(0.22, 0.45, 0.8), fres);
+      c += vec3(1.0, 0.85, 0.6) * pow(max(dot(reflect(-sun, n), v), 0.0), 90.0) * 1.6;
+      gl_FragColor = vec4(c, smoothstep(0.2, 0.7, sea) * 0.92); }` });
+  return new THREE.Mesh(geo, material);
 }
 
 export function addCinematics(renderer, fx, composer) {
@@ -84,7 +84,7 @@ export function addCinematics(renderer, fx, composer) {
 
   // soft directional shadows that follow the action
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 });
   scene.add(sun.target);
   scene.fog.near = 220; scene.fog.far = 1500;
@@ -96,15 +96,10 @@ export function addCinematics(renderer, fx, composer) {
   fx.earth.material = fx.earthMat;
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(R + 0.9, 160, 120),
     new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false, roughness: 1 }));
-  loader.load(`${BASE}textures/earth_clouds_1024.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; clouds.material.map = t; clouds.material.opacity = 0.5; clouds.material.needsUpdate = true; });
+  loader.load(`${BASE}textures/earth_clouds_1024.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; clouds.material.map = t; clouds.material.opacity = 0.28; clouds.material.needsUpdate = true; });
   fx.earth.add(clouds);
   const water = ocean(loader.load(`${BASE}textures/earth_specular_2048.jpg`));
   scene.add(water);
-  const mirror = water.onBeforeRender;
-  water.onBeforeRender = (...args) => {                        // keep text out of the reflection
-    const hidden = []; scene.traverse((o) => { if (o.isSprite && o.visible) { o.visible = false; hidden.push(o); } });
-    mirror.apply(water, args); hidden.forEach((o) => { o.visible = true; });
-  };
 
   fx.earth.receiveShadow = true;
 
@@ -118,7 +113,7 @@ export function addCinematics(renderer, fx, composer) {
     void main(){ vec2 p = w.xz * 0.09 + vec2(time * 0.03, 0.0); float d = n(p) * 0.6 + n(p * 2.7) * 0.3 + n(p * 6.1) * 0.1;
       float lit = glow * exp(-distance(w, fire) * 0.35);
       gl_FragColor = vec4(vec3(0.45, 0.6, 0.85) + vec3(3.0, 1.1, 0.35) * lit, smoothstep(0.45, 0.85, d) * 0.09 + lit * 0.12); }` });
-  [0.3, 0.7, 1.2].forEach((height) => {
+  [0.7].forEach((height) => {
     const g = new THREE.PlaneGeometry(360, 160, 90, 40), q = g.attributes.position;
     for (let i = 0; i < q.count; i++) { const x = q.getX(i) + 40, z = q.getY(i); q.setXYZ(i, x, Math.sqrt(R * R - x * x - z * z) - R + height, z); }
     const m = new THREE.Mesh(g, haze); m.material.side = THREE.DoubleSide; scene.add(m);
@@ -138,7 +133,7 @@ export function addCinematics(renderer, fx, composer) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals(); return g;
   };
-  const chunk = rock(1, 12);
+  const chunk = rock(1, 8), body = rock(1, 24);   // built once and reused
   const coat = (old, extra) => new THREE.MeshPhysicalMaterial({ color: old.color, emissive: 0x000000, side: old.side, clearcoat: 0.6, clearcoatRoughness: 0.25, ...metal, ...extra });
 
   // scorched-metal PBR maps
@@ -175,6 +170,8 @@ export function addCinematics(renderer, fx, composer) {
 
   const rays = new ShaderPass(RAYS);
   composer.addPass(rays);
+  let slow = 0, frames = 0, sharp = true;
+  composer.setPixelRatio(1);
   const blur = new AfterimagePass(0); composer.addPass(blur);                       // motion blur while things move
   composer.addPass(new ShaderPass(GRADE));
 
@@ -188,7 +185,7 @@ export function addCinematics(renderer, fx, composer) {
     fx.bodyObj.traverse((o) => {
       if (!o.isMesh) return;
       const fragment = o.geometry.type === 'IcosahedronGeometry';
-      if (fragment) o.geometry = rock(0.42 * fx.bodyScale, 40);
+      if (fragment) { o.geometry = body; o.scale.setScalar(0.42 * fx.bodyScale); }
       o.material = coat(o.material, fragment ? { vertexColors: true } : {});
       o.castShadow = o.receiveShadow = true; fx.bodyMats.push(o.material);
     });
@@ -206,10 +203,12 @@ export function addCinematics(renderer, fx, composer) {
     sheath.scale.setScalar(fx.bodyScale * (1.5 + 0.8 * heat));
     sheath.material.uniforms.time.value += sdt; sheath.material.uniforms.heat.value = heat;
     water.material.uniforms.time.value += dt;
+    // if this computer is struggling, render the reentry view at a lower resolution
+    if (sharp && ++frames > 20) { slow += dt; if (frames > 80) { if (slow / 60 > 0.028) { composer.setPixelRatio(0.7); sharp = false; } frames = 0; slow = 0; } }
     clouds.rotation.y += dt * 0.0002;
     haze.uniforms.time.value += dt; haze.uniforms.fire.value.copy(fx.glow.position); haze.uniforms.glow.value = fx.glow.visible ? fx.glow.material.opacity : 0;
     sun.target.position.copy(fx.look); sun.position.copy(fx.look).add(v.set(-18, 36, 24));
-    blur.uniforms.damp.value = sdt > 0 ? 0.55 : 0;
+    blur.uniforms.damp.value = 0.5; blur.enabled = sharp && sdt > 0;
     if (sdt > 0) {
       if (heat > 0.3) for (let k = 0; k < 1 + heat * 4; k++) spawn(fx.bodyHolder.position, 0.14);
       fx.frags.forEach((f) => { if (f.mesh.visible && !f.dead && f.landT === null && Math.random() < 0.3) spawn(f.mesh.position, 0.09); });
@@ -224,5 +223,6 @@ export function addCinematics(renderer, fx, composer) {
     v.copy(fx.glow.position).project(fx.cam);
     rays.uniforms.center.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     rays.uniforms.power.value = fx.glow.visible && v.z < 1 ? fx.glow.material.opacity * 1.6 : 0;
+    rays.enabled = sharp && rays.uniforms.power.value > 0.1;              // skip passes that add nothing
   };
 }

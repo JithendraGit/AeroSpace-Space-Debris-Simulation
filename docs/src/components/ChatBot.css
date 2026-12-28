@@ -44,4 +44,4 @@ body.chat-open .su-tile, body.chat-open .su-drawer { display: none; }
 @media (max-width: 800px) { .cb-panel { left: 8px; right: 8px; width: auto; max-width: none; top: 72px; } }
 
 /* reentry view: keep the Ask AI button off the explanation card */
-body:has(.ic) .cb-fab { left: 16px; right: auto; bottom: 170px; }
+body:has(.ic) .cb-fab { left: 20px; right: auto; bottom: 20px; }
