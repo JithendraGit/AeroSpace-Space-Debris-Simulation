@@ -1,6 +1,8 @@
 // Realism layer for the reentry view: PBR, instanced shards, ocean reflections, god rays, color grade.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const BASE = import.meta.env.BASE_URL, R = 637.1, NP = 700;
@@ -14,10 +16,11 @@ const RAYS = { uniforms: { tDiffuse: { value: null }, center: { value: new THREE
 
 const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: VS,
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
-  void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * 0.95;
-    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);          // filmic curve
+  vec3 aces(vec3 v){ const mat3 i = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777); const mat3 o = mat3(1.60475,-0.10208,-0.00327, -0.53108,1.10813,-0.07276, -0.07367,-0.00605,1.07602);
+    v = i * v; vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return clamp(o * (a / b), 0.0, 1.0); }
+  void main(){ vec3 c = aces(texture2D(tDiffuse, vUv).rgb * 1.15);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(l), c, 1.12) * mix(vec3(0.93, 0.99, 1.08), vec3(1.07, 1.0, 0.92), l);      // teal shadows, warm highlights
+    c = mix(vec3(l), c, 1.18) * mix(vec3(0.93, 0.99, 1.08), vec3(1.07, 1.0, 0.92), l);      // teal shadows, warm highlights
     c *= 1.0 - 0.45 * smoothstep(0.35, 0.85, distance(vUv, vec2(0.5)));                      // vignette
     gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }` };
 
@@ -57,10 +60,10 @@ function ocean(spec) {
     fragmentShader: `uniform sampler2D tDiffuse, tSpec; uniform mat3 inv; uniform float time; varying vec4 vP; varying vec3 vW;
     void main(){ vec3 d = inv * normalize(vW - vec3(0.0, -637.1, 0.0));
       float sea = texture2D(tSpec, vec2(fract(atan(d.z, -d.x) / 6.28318), asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5)).r;
-      vec2 w = vec2(sin(vW.x * 2.1 + time) + sin(vW.z * 3.7 - time * 1.3), cos(vW.z * 2.6 + time * 0.8) + cos(vW.x * 4.3 + vW.z)) * 0.006;
+      vec2 w = vec2(sin(vW.x * 2.1 + time) + sin(vW.z * 3.7 - time * 1.3), cos(vW.z * 2.6 + time * 0.8) + cos(vW.x * 4.3 + vW.z)) * 0.0012;
       vec4 q = vP; q.xy += w * q.w;
       float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 4.0);
-      gl_FragColor = vec4(texture2DProj(tDiffuse, q).rgb, sea * (0.15 + 0.75 * f)); }` } });
+      gl_FragColor = vec4(texture2DProj(tDiffuse, q).rgb, sea * (0.06 + 0.5 * f)); }` } });
   water.material.transparent = true; water.material.depthWrite = false;
   water.material.uniforms.tSpec.value = spec;
   water.rotation.x = -Math.PI / 2;
@@ -71,13 +74,20 @@ export function addCinematics(renderer, fx, composer) {
   const scene = fx.scene, loader = new THREE.TextureLoader();
   scene.environment = environment(renderer);
 
-  // calmer guides so the picture reads as a place rather than a chart
+  // no guide lines, altitude bands or layer names: just the scene
   scene.children.forEach((o) => {
-    if (o.isLineSegments) o.material.opacity = 0.06;
-    else if (o.isMesh && o.geometry.type === 'BufferGeometry' && o.material.isMeshBasicMaterial) o.material.opacity *= 0.35;
-    else if (o.isAmbientLight) o.intensity = 0.35;
-    else if (o.isDirectionalLight) { o.intensity = 3; o.color.set(0xfff1dd); }
+    if (o.isLine || (o.isMesh && o.geometry.type === 'BufferGeometry' && o.material.isMeshBasicMaterial) || o.isSprite) o.visible = false;
+    else if (o.isAmbientLight) o.intensity = 0.3;
   });
+  const sun = scene.children.find((o) => o.isDirectionalLight);
+  sun.intensity = 3.2; sun.color.set(0xffedd5);
+
+  // soft directional shadows that follow the action
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 });
+  scene.add(sun.target);
+  scene.fog.near = 220; scene.fog.far = 1500;
 
   // PBR ground with procedural surface detail, plus a cloud deck
   const detail = noiseCanvas(256, (h, x, y) => [128 + (h(x - 1, y) - h(x + 1, y)) * 700, 128 + (h(x, y - 1) - h(x, y + 1)) * 700, 255]);
@@ -86,10 +96,50 @@ export function addCinematics(renderer, fx, composer) {
   fx.earth.material = fx.earthMat;
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(R + 0.9, 160, 120),
     new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false, roughness: 1 }));
-  loader.load(`${BASE}textures/earth_clouds_1024.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; clouds.material.map = t; clouds.material.opacity = 0.75; clouds.material.needsUpdate = true; });
+  loader.load(`${BASE}textures/earth_clouds_1024.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; clouds.material.map = t; clouds.material.opacity = 0.5; clouds.material.needsUpdate = true; });
   fx.earth.add(clouds);
   const water = ocean(loader.load(`${BASE}textures/earth_specular_2048.jpg`));
   scene.add(water);
+  const mirror = water.onBeforeRender;
+  water.onBeforeRender = (...args) => {                        // keep text out of the reflection
+    const hidden = []; scene.traverse((o) => { if (o.isSprite && o.visible) { o.visible = false; hidden.push(o); } });
+    mirror.apply(water, args); hidden.forEach((o) => { o.visible = true; });
+  };
+
+  fx.earth.receiveShadow = true;
+
+  // volumetric-style haze: drifting noise layers that the fireball lights up
+  const haze = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { time: { value: 0 }, fire: { value: new THREE.Vector3() }, glow: { value: 0 } },
+    vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w,1.0); }',
+    fragmentShader: `uniform float time, glow; uniform vec3 fire; varying vec3 w;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+    void main(){ vec2 p = w.xz * 0.09 + vec2(time * 0.03, 0.0); float d = n(p) * 0.6 + n(p * 2.7) * 0.3 + n(p * 6.1) * 0.1;
+      float lit = glow * exp(-distance(w, fire) * 0.35);
+      gl_FragColor = vec4(vec3(0.45, 0.6, 0.85) + vec3(3.0, 1.1, 0.35) * lit, smoothstep(0.45, 0.85, d) * 0.09 + lit * 0.12); }` });
+  [0.3, 0.7, 1.2].forEach((height) => {
+    const g = new THREE.PlaneGeometry(360, 160, 90, 40), q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i) + 40, z = q.getY(i); q.setXYZ(i, x, Math.sqrt(R * R - x * x - z * z) - R + height, z); }
+    const m = new THREE.Mesh(g, haze); m.material.side = THREE.DoubleSide; scene.add(m);
+  });
+
+  // high-poly rock with ambient occlusion baked into its crevices, under a clear coat
+  const rock = (radius, detail) => {
+    const raw = new THREE.IcosahedronGeometry(radius, detail); raw.deleteAttribute('normal'); raw.deleteAttribute('uv');
+    const g = mergeVertices(raw), q = g.attributes.position, colors = [], uv = [], d = new THREE.Vector3();
+    for (let i = 0; i < q.count; i++) {
+      d.fromBufferAttribute(q, i).normalize();
+      const n = 0.22 * Math.sin(3.1 * d.x + 2.3 * d.y + 4.2 * d.z) + 0.12 * Math.sin(7.7 * d.y - 6.1 * d.z + 1.7) * Math.sin(5.3 * d.x + 2) + 0.06 * Math.sin(17 * d.x + 13 * d.z) * Math.sin(19 * d.y);
+      const ao = THREE.MathUtils.clamp(0.75 + n * 1.6, 0.25, 1);
+      colors.push(ao, ao, ao); uv.push(Math.atan2(d.z, d.x) / 3.14159, d.y);
+      q.setXYZ(i, d.x * radius * (1 + n), d.y * radius * (1 + n) * 0.75, d.z * radius * (1 + n) * 1.15);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals(); return g;
+  };
+  const chunk = rock(1, 12);
+  const coat = (old, extra) => new THREE.MeshPhysicalMaterial({ color: old.color, emissive: 0x000000, side: old.side, clearcoat: 0.6, clearcoatRoughness: 0.25, ...metal, ...extra });
 
   // scorched-metal PBR maps
   const albedo = noiseCanvas(128, (h, x, y) => { const v = 60 + h(x, y) * 190; return [v, v * 0.95, v * 0.9]; });
@@ -125,6 +175,7 @@ export function addCinematics(renderer, fx, composer) {
 
   const rays = new ShaderPass(RAYS);
   composer.addPass(rays);
+  const blur = new AfterimagePass(0); composer.addPass(blur);                       // motion blur while things move
   composer.addPass(new ShaderPass(GRADE));
 
   const restart = fx.restart.bind(fx), update = fx.update.bind(fx), v = new THREE.Vector3();
@@ -133,14 +184,22 @@ export function addCinematics(renderer, fx, composer) {
     parts.forEach((q) => { q.life = 0; });
     fx.earth.updateMatrixWorld();
     water.material.uniforms.inv.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(fx.earth.quaternion.clone().invert()));
-    [...fx.bodyMats, ...fx.frags.map((f) => f.mat)].forEach((m) => { Object.assign(m, metal); m.needsUpdate = true; });
+    fx.bodyMats = [];
+    fx.bodyObj.traverse((o) => {
+      if (!o.isMesh) return;
+      const fragment = o.geometry.type === 'IcosahedronGeometry';
+      if (fragment) o.geometry = rock(0.42 * fx.bodyScale, 40);
+      o.material = coat(o.material, fragment ? { vertexColors: true } : {});
+      o.castShadow = o.receiveShadow = true; fx.bodyMats.push(o.material);
+    });
+    fx.frags.forEach((f) => { f.mat = coat(f.mat, { vertexColors: true }); f.mesh.material = f.mat; f.mesh.geometry = chunk; f.mesh.castShadow = f.mesh.receiveShadow = true; });
   };
   fx.update = (dt) => {
     const before = fx.t;
     update(dt);
     if (!fx.model) return;
     const sdt = Math.max(0, fx.t - before), heat = fx.bodyHolder.visible && fx.glow.visible ? Math.min(1, fx.glow.material.opacity) : 0;
-    fx.bow.visible = false;                                   // replaced by the sheath
+    fx.bow.visible = false; fx.drop.visible = false;                                   // replaced by the sheath
     fx.bodyHolder.scale.multiplyScalar(2.4);                 // big enough to read its shape and texture
     fx.glow.scale.multiplyScalar(0.45); fx.core.scale.multiplyScalar(0.5); fx.glow.material.opacity *= 0.6;
     sheath.visible = heat > 0.25; sheath.position.copy(fx.bodyHolder.position);
@@ -148,6 +207,9 @@ export function addCinematics(renderer, fx, composer) {
     sheath.material.uniforms.time.value += sdt; sheath.material.uniforms.heat.value = heat;
     water.material.uniforms.time.value += dt;
     clouds.rotation.y += dt * 0.0002;
+    haze.uniforms.time.value += dt; haze.uniforms.fire.value.copy(fx.glow.position); haze.uniforms.glow.value = fx.glow.visible ? fx.glow.material.opacity : 0;
+    sun.target.position.copy(fx.look); sun.position.copy(fx.look).add(v.set(-18, 36, 24));
+    blur.uniforms.damp.value = sdt > 0 ? 0.55 : 0;
     if (sdt > 0) {
       if (heat > 0.3) for (let k = 0; k < 1 + heat * 4; k++) spawn(fx.bodyHolder.position, 0.14);
       fx.frags.forEach((f) => { if (f.mesh.visible && !f.dead && f.landT === null && Math.random() < 0.3) spawn(f.mesh.position, 0.09); });
