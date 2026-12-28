@@ -1,0 +1,166 @@
+// Realism layer for the reentry view: PBR, instanced shards, ocean reflections, god rays, color grade.
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const BASE = import.meta.env.BASE_URL, R = 637.1, NP = 700;
+const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
+
+const RAYS = { uniforms: { tDiffuse: { value: null }, center: { value: new THREE.Vector2(0.5, 0.5) }, power: { value: 0 } }, vertexShader: VS,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 center; uniform float power; varying vec2 vUv;
+  void main(){ vec4 base = texture2D(tDiffuse, vUv); vec2 step_ = (center - vUv) / 48.0; vec2 p = vUv; vec3 sum = vec3(0.0); float w = 1.0;
+    for (int i = 0; i < 48; i++) { p += step_; sum += max(texture2D(tDiffuse, p).rgb - 1.2, 0.0) * w; w *= 0.93; }
+    gl_FragColor = vec4(base.rgb + sum * 0.022 * power, 1.0); }` };
+
+const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: VS,
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+  void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * 0.95;
+    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);          // filmic curve
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(vec3(l), c, 1.12) * mix(vec3(0.93, 0.99, 1.08), vec3(1.07, 1.0, 0.92), l);      // teal shadows, warm highlights
+    c *= 1.0 - 0.45 * smoothstep(0.35, 0.85, distance(vUv, vec2(0.5)));                      // vignette
+    gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }` };
+
+// Procedural noise textures (no image files needed)
+function noiseCanvas(size, paint) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), img = g.createImageData(size, size), h = new Float32Array(size * size);
+  for (let cell = 32, amp = 0.55; cell >= 2; cell /= 2, amp *= 0.55) {
+    const n = size / cell, v = Array.from({ length: n * n }, Math.random);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const fx = x / cell, fy = y / cell, x0 = fx | 0, y0 = fy | 0, u = fx - x0, t = fy - y0;
+      const at = (i, j) => v[((j % n) * n) + (i % n)];
+      h[y * size + x] += amp * ((at(x0, y0) * (1 - u) + at(x0 + 1, y0) * u) * (1 - t) + (at(x0, y0 + 1) * (1 - u) + at(x0 + 1, y0 + 1) * u) * t);
+    }
+  }
+  const get = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) img.data.set([...paint(get, x, y), 255], (y * size + x) * 4);
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+function environment(renderer) {
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide,
+    vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 p; void main(){ float y = normalize(p).y; vec3 c = y > 0.0 ? mix(vec3(0.25,0.45,0.8), vec3(0.0,0.01,0.04), y) : mix(vec3(0.25,0.45,0.8), vec3(0.03,0.06,0.1), -y * 3.0); float sun = pow(max(dot(normalize(p), normalize(vec3(-0.4,0.7,0.5))), 0.0), 200.0); gl_FragColor = vec4(c + sun * 12.0, 1.0); }' })));
+  const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s).texture; pm.dispose(); return tex;
+}
+
+function ocean(spec) {
+  const geo = new THREE.PlaneGeometry(340, 140, 120, 60), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 40, z = p.getY(i); p.setXYZ(i, x, z, Math.sqrt(R * R - x * x - z * z) - R + 0.04); }
+  const water = new Reflector(geo, { textureWidth: 768, textureHeight: 768, clipBias: 0.003, shader: {
+    name: 'Ocean',
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tSpec: { value: null }, inv: { value: new THREE.Matrix3() }, time: { value: 0 } },
+    vertexShader: 'uniform mat4 textureMatrix; varying vec4 vP; varying vec3 vW; void main(){ vP = textureMatrix * vec4(position,1.0); vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse, tSpec; uniform mat3 inv; uniform float time; varying vec4 vP; varying vec3 vW;
+    void main(){ vec3 d = inv * normalize(vW - vec3(0.0, -637.1, 0.0));
+      float sea = texture2D(tSpec, vec2(fract(atan(d.z, -d.x) / 6.28318), asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5)).r;
+      vec2 w = vec2(sin(vW.x * 2.1 + time) + sin(vW.z * 3.7 - time * 1.3), cos(vW.z * 2.6 + time * 0.8) + cos(vW.x * 4.3 + vW.z)) * 0.006;
+      vec4 q = vP; q.xy += w * q.w;
+      float f = pow(1.0 - clamp(normalize(cameraPosition - vW).y, 0.0, 1.0), 4.0);
+      gl_FragColor = vec4(texture2DProj(tDiffuse, q).rgb, sea * (0.15 + 0.75 * f)); }` } });
+  water.material.transparent = true; water.material.depthWrite = false;
+  water.material.uniforms.tSpec.value = spec;
+  water.rotation.x = -Math.PI / 2;
+  return water;
+}
+
+export function addCinematics(renderer, fx, composer) {
+  const scene = fx.scene, loader = new THREE.TextureLoader();
+  scene.environment = environment(renderer);
+
+  // calmer guides so the picture reads as a place rather than a chart
+  scene.children.forEach((o) => {
+    if (o.isLineSegments) o.material.opacity = 0.06;
+    else if (o.isMesh && o.geometry.type === 'BufferGeometry' && o.material.isMeshBasicMaterial) o.material.opacity *= 0.35;
+    else if (o.isAmbientLight) o.intensity = 0.35;
+    else if (o.isDirectionalLight) { o.intensity = 3; o.color.set(0xfff1dd); }
+  });
+
+  // PBR ground with procedural surface detail, plus a cloud deck
+  const detail = noiseCanvas(256, (h, x, y) => [128 + (h(x - 1, y) - h(x + 1, y)) * 700, 128 + (h(x, y - 1) - h(x, y + 1)) * 700, 255]);
+  detail.repeat.set(420, 210);
+  fx.earthMat = new THREE.MeshStandardMaterial({ color: 0x1d3f7a, roughness: 0.85, metalness: 0, normalMap: detail, envMapIntensity: 0.25 });
+  fx.earth.material = fx.earthMat;
+  const clouds = new THREE.Mesh(new THREE.SphereGeometry(R + 0.9, 160, 120),
+    new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false, roughness: 1 }));
+  loader.load(`${BASE}textures/earth_clouds_1024.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; clouds.material.map = t; clouds.material.opacity = 0.75; clouds.material.needsUpdate = true; });
+  fx.earth.add(clouds);
+  const water = ocean(loader.load(`${BASE}textures/earth_specular_2048.jpg`));
+  scene.add(water);
+
+  // scorched-metal PBR maps
+  const albedo = noiseCanvas(128, (h, x, y) => { const v = 60 + h(x, y) * 190; return [v, v * 0.95, v * 0.9]; });
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  const rough = noiseCanvas(128, (h, x, y) => { const v = 40 + h(x, y) * 200; return [v, v, v]; });
+  const metal = { map: albedo, roughnessMap: rough, roughness: 1, metalness: 0.9, bumpMap: rough, bumpScale: 0.6 };
+
+  // procedural instancing: tumbling glowing shards shed by the object
+  const shardGeo = new THREE.IcosahedronGeometry(1, 0), sp = shardGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) { const k = 0.6 + 0.8 * Math.abs(Math.sin(sp.getX(i) * 12.9 + sp.getY(i) * 78.2 + sp.getZ(i) * 37.7)); sp.setXYZ(i, sp.getX(i) * k * 1.6, sp.getY(i) * k * 0.35, sp.getZ(i) * k); }
+  shardGeo.computeVertexNormals();
+  const shardMat = new THREE.MeshStandardMaterial({ ...metal, flatShading: true });
+  shardMat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor; diffuseColor.rgb = vec3(0.22);'); };
+  const shards = new THREE.InstancedMesh(shardGeo, shardMat, NP); shards.frustumCulled = false;
+  const parts = Array.from({ length: NP }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, s: 0, spin: Math.random() * 9 }));
+  const dummy = new THREE.Object3D(), col = new THREE.Color();
+  dummy.scale.setScalar(0); dummy.updateMatrix();
+  for (let i = 0; i < NP; i++) { shards.setMatrixAt(i, dummy.matrix); shards.setColorAt(i, col.setRGB(0, 0, 0)); }
+  scene.add(shards);
+  let next = 0;
+  const spawn = (at, size) => {
+    const q = parts[next++ % NP], r = () => Math.random() - 0.5;
+    q.p.copy(at).add(dummy.position.set(r(), r(), r()).multiplyScalar(size * 3));
+    q.v.set(-1.5 - Math.random() * 3, r() * 0.8, r() * 1.2); q.max = q.life = 0.8 + Math.random() * 1.8; q.s = size * (0.3 + Math.random());
+  };
+
+  // turbulent plasma sheath around the body
+  const sheath = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, heat: { value: 0 } },
+    vertexShader: 'uniform float time; varying float f; varying vec3 q; void main(){ q = position; vec3 p = position * (1.0 + 0.12 * sin(position.y * 9.0 + time * 14.0) * sin(position.z * 11.0 - time * 9.0)); if (p.x < 0.0) p.x *= 2.6; vec4 m = modelViewMatrix * vec4(p,1.0); f = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-m.xyz))); gl_Position = projectionMatrix * m; }',
+    fragmentShader: 'uniform float heat; uniform float time; varying float f; varying vec3 q; void main(){ float n = 0.75 + 0.25 * sin(q.x * 14.0 + time * 22.0) * sin(q.y * 17.0); vec3 c = mix(vec3(1.0,0.22,0.04), vec3(1.0,0.8,0.5), clamp(q.x, 0.0, 1.0)); gl_FragColor = vec4(c * 2.2 * n, pow(f, 1.6) * (1.0 - f * 0.35) * heat); }' }));
+  scene.add(sheath);
+
+  const rays = new ShaderPass(RAYS);
+  composer.addPass(rays);
+  composer.addPass(new ShaderPass(GRADE));
+
+  const restart = fx.restart.bind(fx), update = fx.update.bind(fx), v = new THREE.Vector3();
+  fx.restart = () => {
+    restart();
+    parts.forEach((q) => { q.life = 0; });
+    fx.earth.updateMatrixWorld();
+    water.material.uniforms.inv.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(fx.earth.quaternion.clone().invert()));
+    [...fx.bodyMats, ...fx.frags.map((f) => f.mat)].forEach((m) => { Object.assign(m, metal); m.needsUpdate = true; });
+  };
+  fx.update = (dt) => {
+    const before = fx.t;
+    update(dt);
+    if (!fx.model) return;
+    const sdt = Math.max(0, fx.t - before), heat = fx.bodyHolder.visible && fx.glow.visible ? Math.min(1, fx.glow.material.opacity) : 0;
+    fx.bow.visible = false;                                   // replaced by the sheath
+    fx.bodyHolder.scale.multiplyScalar(2.4);                 // big enough to read its shape and texture
+    fx.glow.scale.multiplyScalar(0.45); fx.core.scale.multiplyScalar(0.5); fx.glow.material.opacity *= 0.6;
+    sheath.visible = heat > 0.25; sheath.position.copy(fx.bodyHolder.position);
+    sheath.scale.setScalar(fx.bodyScale * (1.5 + 0.8 * heat));
+    sheath.material.uniforms.time.value += sdt; sheath.material.uniforms.heat.value = heat;
+    water.material.uniforms.time.value += dt;
+    clouds.rotation.y += dt * 0.0002;
+    if (sdt > 0) {
+      if (heat > 0.3) for (let k = 0; k < 1 + heat * 4; k++) spawn(fx.bodyHolder.position, 0.14);
+      fx.frags.forEach((f) => { if (f.mesh.visible && !f.dead && f.landT === null && Math.random() < 0.3) spawn(f.mesh.position, 0.09); });
+    }
+    parts.forEach((q, i) => {
+      if (q.life > 0 && sdt > 0) { q.life -= sdt; q.p.addScaledVector(q.v, sdt); q.v.multiplyScalar(1 - 0.6 * sdt); q.v.y -= 0.35 * sdt; q.spin += sdt * 6; }
+      const k = Math.max(0, q.life / q.max);
+      dummy.position.copy(q.p); dummy.rotation.set(q.spin, q.spin * 0.7, q.spin * 0.4); dummy.scale.setScalar(k > 0 ? q.s * (0.4 + 0.6 * k) : 0); dummy.updateMatrix();
+      shards.setMatrixAt(i, dummy.matrix); shards.setColorAt(i, col.setRGB(4 * k, 1.6 * k * k, 0.6 * k * k * k));
+    });
+    shards.instanceMatrix.needsUpdate = true; shards.instanceColor.needsUpdate = true;
+    v.copy(fx.glow.position).project(fx.cam);
+    rays.uniforms.center.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    rays.uniforms.power.value = fx.glow.visible && v.z < 1 ? fx.glow.material.opacity * 1.6 : 0;
+  };
+}

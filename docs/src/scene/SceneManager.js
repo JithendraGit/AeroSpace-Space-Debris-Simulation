@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createComposer } from './postprocessing/ComposerSetup.js';
 import { createEarth } from './EarthMesh.js';
+import { addCinematics } from './CinematicFX.js';
 import { createAxis } from './AxisOverlay.js';
 import { createDebris } from './DebrisInstancedMesh.js';
 import { createFootprint } from './HazardCorridor.js';
@@ -33,7 +34,8 @@ export class SceneManager {
     this.comp = createComposer(this.r, this.scene, this.cam);
 
     this.impact = new ImpactScene();
-    this.compImpact = createComposer(this.r, this.impact.scene, this.impact.cam, { strength: 0.9, radius: 0.7, threshold: 0.55 });
+    this.compImpact = createComposer(this.r, this.impact.scene, this.impact.cam, { strength: 0.55, radius: 0.45, threshold: 0.85 });
+    addCinematics(this.r, this.impact, this.compImpact);
 
     this.solar = new SolarSystemScene();
     this.solarCtl = new OrbitControls(this.solar.cam, canvas);
