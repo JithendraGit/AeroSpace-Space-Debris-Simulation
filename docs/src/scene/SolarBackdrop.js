@@ -8,7 +8,10 @@ const D2R = Math.PI / 180;
 const EPS = 23.43928 * D2R;     // obliquity of the ecliptic at J2000
 const RE = 6378.137;
 const MOON_R = 1737.4 / RE;     // Moon radius in Earth radii
-const DIST = 150;               // visual distance for Sun and planets (NOT to scale)
+const DIST = 150;               // radius of the ecliptic guide line
+// log-compressed so order and spacing stay readable: Neptune (30 AU) really is much farther than Mars
+const farness = (au) => 90 + 65 * Math.log1p(au);
+const RADII = { Mercury: 0.38, Venus: 0.95, Mars: 0.53, Jupiter: 11.2, Saturn: 9.45, Uranus: 4.0, Neptune: 3.9 };
 
 // each element: [value at J2000, rate per century]; order: a, e, I, L, long.peri., long.node.
 const EMB = [[1.00000261, 0.00000562], [0.01671123, -0.00004392], [-0.00001531, -0.01294668], [100.46457166, 35999.37244981], [102.93768193, 0.32327364], [0.0, 0.0]];
@@ -51,7 +54,7 @@ function planetDir(el, T, emb) {
   const p = helio(el, T), g = [p[0] - emb[0], p[1] - emb[1], p[2] - emb[2]];
   const eq = [g[0], Math.cos(EPS) * g[1] - Math.sin(EPS) * g[2], Math.sin(EPS) * g[1] + Math.cos(EPS) * g[2]];
   const n = Math.hypot(eq[0], eq[1], eq[2]);
-  return [eq[0] / n, eq[1] / n, eq[2] / n];
+  return [eq[0] / n, eq[1] / n, eq[2] / n, n];
 }
 
 const toScene = (d) => new THREE.Vector3(d[0], d[2], -d[1]); // inertial (x, y, z) -> scene (x, z, -y)
@@ -121,15 +124,19 @@ export function createSolarBackdrop() {
     sunPos(jd, sv); moonPos(jd, mv);
     const sn = Math.hypot(sv[0], sv[1], sv[2]);
     const sdir = new THREE.Vector3(sv[0] / sn, sv[2] / sn, -sv[1] / sn);
-    sun.position.copy(sdir).multiplyScalar(DIST);
+    sun.position.copy(sdir).multiplyScalar(farness(1));
     sunLabel.position.copy(sun.position).add(new THREE.Vector3(0, 14, 0));
     moon.position.set(mv[0] / RE, mv[2] / RE, -mv[1] / RE);
         moonLabel.position.copy(moon.position).add(new THREE.Vector3(0, 1.0, 0));
     moonMat.uniforms.sunDir.value.copy(sdir);
     const emb = helio(EMB, T);
     for (const b of bodies) {
-      b.sprite.position.copy(toScene(planetDir(b.el, T, emb))).multiplyScalar(DIST);
-      b.label.position.copy(b.sprite.position).add(up);
+      const dir = planetDir(b.el, T, emb), far = farness(dir[3]);
+      b.sprite.position.copy(toScene(dir)).multiplyScalar(far);
+      b.sprite.scale.setScalar(2.2 * RADII[b.name] ** 0.4);
+      if (!b.named) { b.named = true; b.label.material.map = labelSprite(`${b.name} · ${dir[3].toFixed(1)} AU`).material.map; }
+      b.label.scale.set(far / 9, far / 36, 1);
+      b.label.position.copy(b.sprite.position).add(up.set(0, far / 34, 0));
     }
   }
   place(0);

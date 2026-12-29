@@ -104,25 +104,47 @@ export function addLobby(renderer, sm) {
   earth.geometry = new THREE.SphereGeometry(1, 160, 120);
   earth.material = shader(EARTH, u);
 
-  // Milky Way: an abstract nebula painted once into a texture, so it costs almost nothing per frame
-  const sky2 = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType });
-  const paintSky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  // Milky Way at its real position in the sky: warm central bulge, dark dust rifts, painted once
+  const eq = (ra, dec) => { const a = ra * Math.PI / 180, d = dec * Math.PI / 180; return new THREE.Vector3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)); };
+  const N = eq(192.859, 27.128), C = eq(266.405, -28.936), B = new THREE.Vector3().crossVectors(N, C);   // galactic pole and centre
+  const sky2 = new THREE.WebGLRenderTarget(4096, 2048, { type: THREE.HalfFloatType });
+  const paintSky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { N: { value: N }, C: { value: C }, B: { value: B } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `${NOISE} varying vec2 vUv;
+    fragmentShader: `${NOISE} uniform vec3 N, C, B; varying vec2 vUv;
     void main(){ float ph = vUv.x * 6.28318, th = (1.0 - vUv.y) * 3.14159; vec3 d = vec3(-cos(ph) * sin(th), cos(th), sin(ph) * sin(th));
-      vec3 N = normalize(vec3(0.2, -0.6, 0.77));
-      vec3 w = vec3(fbm(d * 3.0), fbm(d * 3.0 + 5.2), fbm(d * 3.0 + 9.7)) - 0.5;
-      float x = dot(d, N) + w.x * 0.45, band = exp(-x * x * 14.0), core = exp(-x * x * 90.0);
-      float cloud = smoothstep(0.3, 0.75, fbm(d * 5.0 + w * 4.0)), wisp = smoothstep(0.45, 0.8, fbm(d * 11.0 - w * 6.0)), dust = smoothstep(0.45, 0.7, fbm(d * 9.0 + w * 3.0 + 2.0));
-      vec3 hue = mix(vec3(0.05, 0.11, 0.42), vec3(0.34, 0.07, 0.38), smoothstep(-0.15, 0.15, w.y));
-      hue = mix(hue, vec3(0.02, 0.30, 0.36), smoothstep(0.02, 0.2, w.z));
-      vec3 c = hue * band * (0.25 + cloud) * 0.75 + vec3(0.55, 0.36, 0.3) * core * cloud * 0.6 + hue * wisp * band * 0.5;
-      c *= 1.0 - 0.75 * dust * core;
-      vec3 cell = floor(d * 520.0); c += vec3(0.8, 0.85, 1.0) * step(0.9965 - 0.008 * band, hh(cell)) * (0.15 + 0.6 * hh(cell + 3.0));
-      gl_FragColor = vec4(c + hue * 0.035, 1.0); }` }));
+      float lat = asin(clamp(dot(d, N), -1.0, 1.0)), lon = atan(dot(d, B), dot(d, C));
+      float mid = exp(-lon * lon * 0.9), width = 0.055 + 0.085 * mid;
+      float y = lat + (fbm(d * 6.0) - 0.47) * 0.11;
+      float glow = exp(-pow(y / width, 2.0)) * (0.22 + 0.78 * mid);
+      float clumps = smoothstep(0.25, 0.75, fbm(d * 17.0)) * (0.5 + fbm(d * 60.0));
+      vec3 w = vec3(fbm(d * 8.0), fbm(d * 8.0 + 4.0), fbm(d * 8.0 + 8.0)) - 0.47;
+      float dust = smoothstep(0.43, 0.6, fbm(d * 15.0 + w * 9.0)) * exp(-pow((y + w.x * 0.08) / (width * 0.5), 2.0));
+      vec3 c = mix(vec3(0.075, 0.085, 0.115), vec3(0.23, 0.165, 0.105), mid) * glow * (0.35 + 1.5 * clumps);
+      c += vec3(0.42, 0.33, 0.21) * exp(-pow(y / 0.07, 2.0) - lon * lon * 5.0) * clumps;
+      c *= 1.0 - 0.9 * dust;
+      c += vec3(0.022, 0.011, 0.006) * dust * mid;
+      c *= 0.75 + 0.5 * hh(floor(d * 1100.0));
+      gl_FragColor = vec4(c * 1.05 + vec3(0.0012, 0.0014, 0.0025), 1.0); }` }));
   renderer.setRenderTarget(sky2); renderer.render(paintSky, new THREE.Camera()); renderer.setRenderTarget(null);
-  const milky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 32), new THREE.MeshBasicMaterial({ map: sky2.texture, side: THREE.BackSide, depthWrite: false, fog: false }));
+  const milky = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 48), new THREE.MeshBasicMaterial({ map: sky2.texture, side: THREE.BackSide, depthWrite: false, fog: false }));
   milky.renderOrder = -10; scene.add(milky);
+
+  // fine pinpoint stars, crowded along the galaxy and sparse elsewhere
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.28318 * Math.random());
+  [[5200, 1.0, 0.45], [1100, 1.7, 0.8], [110, 2.6, 1.3]].forEach(([count, size, bright]) => {
+    const pos = [], col = [], d = new THREE.Vector3(), tints = [[1, 1, 1], [0.75, 0.83, 1], [1, 0.9, 0.75]];
+    for (let i = 0; i < count; i++) {
+      if (i % 5 < 3) { const lon = gauss() * 1.4, lat = gauss() * 0.13; d.copy(C).multiplyScalar(Math.cos(lat) * Math.cos(lon)).addScaledVector(B, Math.cos(lat) * Math.sin(lon)).addScaledVector(N, Math.sin(lat)); }
+      else d.set(gauss(), gauss(), gauss()).normalize();
+      pos.push(d.x * 480, d.y * 480, d.z * 480);
+      const k = bright * (0.25 + 0.75 * Math.random() ** 3); col.push(...tints[i % 3].map((t) => t * k));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    milky.add(new THREE.Points(g, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+  });
+  sm.stars.visible = false;                          // replaced by the stars above
+  cam.far = 1500; cam.updateProjectionMatrix();
 
   // post: light rays from the Sun, gentle motion blur, ACES filmic grade
   const rays = new ShaderPass(RAYS);
