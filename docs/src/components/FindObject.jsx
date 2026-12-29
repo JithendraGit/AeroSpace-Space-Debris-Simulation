@@ -54,7 +54,7 @@ function search(items, q) {
   return out.map((o) => o.it);
 }
 
-export default function FindObject() {
+export default function FindObject({ tabs }) {
   const mode = useSim((s) => s.mode), view = useSim((s) => s.view), ids = useSim((s) => s.catalogIds);
   const trackId = useSim((s) => s.trackId), selected = useSim((s) => s.selected), info = useSim((s) => s.info);
   const [cat, setCat] = useState(null), [q, setQ] = useState(''), [open, setOpen] = useState(false), [cur, setCur] = useState(0);
@@ -121,6 +121,7 @@ export default function FindObject() {
 
   return (
     <div className="find" ref={boxRef}>
+      {tabs}
       <div className="find-in">
         <input value={q} placeholder="Find object: name, NORAD number, DEB / PAY / R/B..."
           onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); setCur(0); }}

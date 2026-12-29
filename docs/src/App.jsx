@@ -25,7 +25,7 @@ import ChatBot from './components/ChatBot.jsx';
 import ViewSwitch from './components/ViewSwitch.jsx';
 import SolarHUD from './components/SolarHUD.jsx';
 import TourBar from './components/TourBar.jsx';
-import FindObject from './components/FindObject.jsx';
+import SearchBar from './components/SearchBar.jsx';
 import Intro from './components/Intro.jsx';
 import Win from './components/Win.jsx';
 import { useSim } from './state/simulationStore.js';
@@ -70,7 +70,7 @@ export default function App() {
         {classic && <ViewSwitch />}
         {simple && mode === 'orbit' && <SimpleUI onClassic={() => setClassic(true)} />}
         {classic && mode === 'orbit' && <button className="su-classic" onClick={() => setClassic(false)}>Simple view</button>}
-        <FindObject />
+        <SearchBar />
         <SolarHUD />
         {mode === 'orbit' && <TourBar />}
         {mode === 'impact' && <ImpactHUD />}

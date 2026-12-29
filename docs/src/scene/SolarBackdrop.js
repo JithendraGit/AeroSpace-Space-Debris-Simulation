@@ -133,7 +133,8 @@ export function createSolarBackdrop() {
     for (const b of bodies) {
       const dir = planetDir(b.el, T, emb), far = farness(dir[3]);
       b.sprite.position.copy(toScene(dir)).multiplyScalar(far);
-      b.sprite.scale.setScalar(2.2 * RADII[b.name] ** 0.4);
+      b.sprite.scale.setScalar(far * 0.0026 * RADII[b.name] / dir[3]);
+      b.label.material.opacity = 0.45;
       if (!b.named) { b.named = true; b.label.material.map = labelSprite(`${b.name} · ${dir[3].toFixed(1)} AU`).material.map; }
       b.label.scale.set(far / 9, far / 36, 1);
       b.label.position.copy(b.sprite.position).add(up.set(0, far / 34, 0));
