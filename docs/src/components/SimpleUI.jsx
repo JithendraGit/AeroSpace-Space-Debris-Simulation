@@ -56,6 +56,7 @@ export default function SimpleUI({ onClassic }) {
             <>
               <h2>{catalogIds ? catalogIds.length.toLocaleString() : '...'} pieces tracked</h2>
               <p>Tap a glowing dot or use search.</p>
+              <div className="su-key"><span style={{ '--k': '#ff5a2a' }}>Below 300 km</span><span style={{ '--k': '#ffc43a' }}>300 to 600 km</span><span style={{ '--k': '#6ff2ff' }}>Higher</span></div>
               {stamp && <small>Data downloaded {new Date(stamp).toLocaleString()}</small>}
               <button className="su-main" onClick={lowest}>Show one close to falling</button>
             </>

@@ -8,10 +8,15 @@ export function createDebris(n) {
   g.setAttribute('alt', new THREE.BufferAttribute(new Float32Array(n), 1));
   const mat = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, uniforms: { sel: { value: -1 } },
+    uniforms: { sel: { value: -1 }, time: { value: 0 }, scale: { value: 1 } },
   });
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false;
+  pts.onBeforeRender = (renderer) => {
+    const target = renderer.getRenderTarget();
+    mat.uniforms.scale.value = (target ? target.height : renderer.domElement.height) / 900;   // same apparent size on any screen
+    mat.uniforms.time.value = performance.now() / 1000;
+  };
   pts.update = (buf) => {
     const p = g.attributes.position.array, a = g.attributes.alt.array;
     for (let i = 0; i < n; i++) {

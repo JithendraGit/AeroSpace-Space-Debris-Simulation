@@ -106,13 +106,17 @@ export function addLobby(renderer, sm) {
   // Milky Way at its real position in the sky: warm central bulge, dark dust rifts, painted once
   const eq = (ra, dec) => { const a = ra * Math.PI / 180, d = dec * Math.PI / 180; return new THREE.Vector3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)); };
   const N = eq(192.859, 27.128), C = eq(266.405, -28.936), B = new THREE.Vector3().crossVectors(N, C);   // galactic pole and centre
-  const sky2 = new THREE.WebGLRenderTarget(4096, 2048, { type: THREE.HalfFloatType });
-  const paintSky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { N: { value: N }, C: { value: C }, B: { value: B } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `${NOISE} uniform vec3 N, C, B; varying vec2 vUv;
+  const sky2 = new THREE.WebGLCubeRenderTarget(2048);
+  const paintSky = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), new THREE.ShaderMaterial({ uniforms: { N: { value: N }, C: { value: C }, B: { value: B } }, side: THREE.BackSide,
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 N, C, B; varying vec3 vDir;
+    float hh(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    float nz(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+      return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y),
+                 mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
     float fine(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 7; i++) { s += a * nz(p); p = p * 2.13 + 1.7; a *= 0.53; } return s; }
     float ridge(vec3 p){ float s = 0.0, a = 0.55; for (int i = 0; i < 5; i++) { float r = 1.0 - abs(nz(p) * 2.0 - 1.0); s += a * r * r; p = p * 2.2 + 3.1; a *= 0.5; } return s; }
-    void main(){ float ph = vUv.x * 6.28318, th = (1.0 - vUv.y) * 3.14159; vec3 d = vec3(-cos(ph) * sin(th), cos(th), sin(ph) * sin(th));
+    void main(){ vec3 d = normalize(vDir);
       float lat = asin(clamp(dot(d, N), -1.0, 1.0)), lon = atan(dot(d, B), dot(d, C));
       vec3 w = vec3(fine(d * 5.0), fine(d * 5.0 + 4.0), fine(d * 5.0 + 8.0)) - 0.5;
       float mid = exp(-lon * lon * 0.8), width = 0.07 + 0.10 * mid;
@@ -129,17 +133,20 @@ export function addLobby(renderer, sm) {
       c += vec3(0.34, 0.07, 0.16) * band * smoothstep(0.73, 0.82, fine(d * 24.0 + 21.0));                          // pink gas nebulae
       // branching dust lanes, thickest along the middle of the band
       float lane = exp(-pow((y + w.y * 0.12) / (width * 0.6), 2.0));
-      float fil = smoothstep(0.50, 0.82, ridge(d * 9.0 + w * 5.0)) * smoothstep(0.36, 0.6, fine(d * 6.0 + w * 2.0 + 2.0));
-      float thin = smoothstep(0.58, 0.85, ridge(d * 26.0 + w * 9.0));
+      float fil = smoothstep(0.55, 0.76, ridge(d * 9.0 + w * 5.0)) * smoothstep(0.36, 0.6, fine(d * 6.0 + w * 2.0 + 2.0));
+      float thin = smoothstep(0.64, 0.80, ridge(d * 30.0 + w * 9.0));
       float dust = clamp(fil * lane * 1.15 + thin * band * 0.5, 0.0, 0.93);
       c = mix(c, vec3(0.020, 0.010, 0.008) * (0.4 + mid), dust);
       // countless unresolved stars, one per texture pixel so no patterns form
-      float g = hh(vec3(gl_FragCoord.xy, 1.0)), g2 = hh(vec3(gl_FragCoord.yx, 7.0));
-      c *= 0.72 + 0.56 * g;
-      c += mix(vec3(0.6, 0.72, 1.0), vec3(1.0, 0.82, 0.6), g2) * step(0.9975 - 0.02 * band * (1.0 - dust), g) * (0.08 + 0.55 * g2 * g2);
-      gl_FragColor = vec4(c * 0.75 + vec3(0.0012, 0.0016, 0.0035), 1.0); }` }));
-  renderer.setRenderTarget(sky2); renderer.render(paintSky, new THREE.Camera()); renderer.setRenderTarget(null);
-  const milky = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 48), new THREE.MeshBasicMaterial({ map: sky2.texture, side: THREE.BackSide, depthWrite: false, fog: false }));
+      float g = hh(d * 1931.7), g2 = hh(d.zxy * 2477.3);
+      c *= 0.9 + 0.2 * g;                                                  // only a light grain, so it stays clean
+      c += mix(vec3(0.6, 0.72, 1.0), vec3(1.0, 0.82, 0.6), g2) * step(0.9982 - 0.012 * band * (1.0 - dust), g) * (0.12 + 0.7 * g2 * g2);
+      gl_FragColor = vec4(pow(c * 0.75 + vec3(0.0012, 0.0016, 0.0035), vec3(1.0 / 2.2)) + (g2 - 0.5) / 255.0, 1.0); }` }));
+  const paintScene = new THREE.Scene(); paintScene.add(paintSky);
+  new THREE.CubeCamera(0.1, 100, sky2).update(renderer, paintScene);
+  const milky = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: sky2.texture } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform samplerCube map; varying vec3 vDir; void main(){ gl_FragColor = vec4(pow(textureCube(map, vDir).rgb, vec3(2.2)), 1.0); }' }));
   milky.renderOrder = -10; scene.add(milky);
 
   // fine pinpoint stars, crowded along the galaxy and sparse elsewhere
@@ -167,7 +174,7 @@ export function addLobby(renderer, sm) {
 
   // post: light rays from the Sun, gentle motion blur, ACES filmic grade
   comp.addPass(new ShaderPass(GRADE));
-  comp.setPixelRatio(1);
+  comp.setPixelRatio(Math.min(devicePixelRatio, 1.5));                  // match the screen, so nothing looks soft
   const render = comp.render.bind(comp), clock = new THREE.Clock();
   let frames = 0, total = 0, fast = true;
   comp.render = () => {
@@ -176,7 +183,7 @@ export function addLobby(renderer, sm) {
     sun.getWorldPosition(sunPos.value);
     SUN.copy(sunPos.value).normalize();                        // daylight now comes from the drawn Sun
     milky.position.copy(cam.position);
-    if (fast && dt < 0.5) { total += dt; if (++frames === 90) { if (total / frames > 0.028) { fast = false; comp.setPixelRatio(0.75); } frames = 0; total = 0; } }
+    if (fast && dt < 0.5) { total += dt; if (++frames === 90) { if (total / frames > 0.028) { fast = false; comp.setPixelRatio(1); } frames = 0; total = 0; } }
     render();
   };
 }

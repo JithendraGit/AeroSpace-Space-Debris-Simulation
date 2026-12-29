@@ -24,3 +24,6 @@ body.zen .su-card, body.zen .su-nav { display: none; }
   .su-drawer { left: 8px; right: 8px; bottom: 76px; width: auto; max-height: 65%; }
   .su-nav { left: 8px; bottom: 12px; right: 84px; }
 }
+
+.su-key { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; }
+.su-key span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--k); }
