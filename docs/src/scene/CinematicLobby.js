@@ -1,7 +1,6 @@
 // Realism layer for the main view: textured Sun, planets, Moon and Earth, Milky Way haze, filmic grade.
 import * as THREE from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { RAYS, GRADE } from './CinematicFX.js';
 import { SUN } from './EarthMesh.js';
 
@@ -10,7 +9,7 @@ const NOISE = `float hh(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))
 float nz(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y),
              mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
-float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * nz(p); p *= 2.1; a *= 0.5; } return s; }`;
+float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * nz(p); p *= 2.1; a *= 0.5; } return s; }`;
 const shader = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, ...extra });
 
 // seamless procedural planet maps, painted once
@@ -58,7 +57,7 @@ const EARTH = `uniform sampler2D dayMap, nightMap, specMap; uniform vec3 sun; va
     vec3 r = reflect(-sun, n); float s = max(dot(r, v), 0.0);
     vec3 c = mix(night, land, day) + sea * day * (vec3(1.0, 0.85, 0.62) * (pow(s, 180.0) * 2.2 + pow(s, 18.0) * 0.18));   // clear-coat style ocean glint
     float edge = pow(1.0 - max(dot(n, v), 0.0), 2.5);
-    c = mix(c, vec3(0.16, 0.42, 0.95), edge * day * 0.75) + vec3(0.9, 0.32, 0.08) * edge * exp(-18.0 * nl * nl) * 0.5;
+    c = mix(c, vec3(0.16, 0.42, 0.95), edge * day * 0.75) + vec3(0.5, 0.3, 0.18) * edge * exp(-30.0 * nl * nl) * 0.08 + vec3(0.02, 0.07, 0.22) * edge;
     gl_FragColor = vec4(c, 1.0); }`;
 
 export function addLobby(renderer, sm) {
@@ -78,7 +77,7 @@ export function addLobby(renderer, sm) {
       float streak = fbm(vec3(cos(a) * 5.0, sin(a) * 5.0, r * 0.8 - time * 0.12));
       float glow = exp(-(r - 1.0) * (3.2 - 2.0 * streak)) * step(0.97, r) * smoothstep(3.2, 1.6, r);
       gl_FragColor = vec4(vec3(1.6, 0.6, 0.12) * glow * (0.35 + streak), 1.0); }`, { time }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  corona.onBeforeRender = (r, s, camera) => { corona.quaternion.copy(camera.quaternion); corona.updateMatrixWorld(); };
+  corona.onBeforeRender = (r, s, camera) => { corona.lookAt(camera.position); corona.updateMatrixWorld(); };
   sun.add(surface, corona);
 
   // planets: high-poly spheres with painted surfaces, lit from the Sun's direction
@@ -102,22 +101,34 @@ export function addLobby(renderer, sm) {
 
   // Earth: finer mesh, relief, ocean glint, warm night lights and a blue-to-sunset atmosphere
   const u = earth.material.uniforms;
-  earth.geometry = new THREE.SphereGeometry(1, 256, 192);
+  earth.geometry = new THREE.SphereGeometry(1, 160, 120);
   earth.material = shader(EARTH, u);
 
-  // faint Milky Way haze behind everything
-  const milky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 32), shader(`${NOISE} varying vec3 vP;
-    void main(){ vec3 d = normalize(vP); float band = exp(-pow(dot(d, normalize(vec3(0.3, 0.85, -0.45))) * 3.4, 2.0));
-      float n = fbm(d * 6.0), dust = fbm(d * 13.0 + 3.0);
-      vec3 c = mix(vec3(0.02, 0.035, 0.09), vec3(0.11, 0.07, 0.07), n) * band * smoothstep(0.25, 0.8, n) * (1.0 - 0.6 * dust);
-      gl_FragColor = vec4(c, 1.0); }`, {}, { side: THREE.BackSide, depthWrite: false }));
+  // Milky Way: an abstract nebula painted once into a texture, so it costs almost nothing per frame
+  const sky2 = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType });
+  const paintSky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `${NOISE} varying vec2 vUv;
+    void main(){ float ph = vUv.x * 6.28318, th = (1.0 - vUv.y) * 3.14159; vec3 d = vec3(-cos(ph) * sin(th), cos(th), sin(ph) * sin(th));
+      vec3 N = normalize(vec3(0.2, -0.6, 0.77));
+      vec3 w = vec3(fbm(d * 3.0), fbm(d * 3.0 + 5.2), fbm(d * 3.0 + 9.7)) - 0.5;
+      float x = dot(d, N) + w.x * 0.45, band = exp(-x * x * 14.0), core = exp(-x * x * 90.0);
+      float cloud = smoothstep(0.3, 0.75, fbm(d * 5.0 + w * 4.0)), wisp = smoothstep(0.45, 0.8, fbm(d * 11.0 - w * 6.0)), dust = smoothstep(0.45, 0.7, fbm(d * 9.0 + w * 3.0 + 2.0));
+      vec3 hue = mix(vec3(0.05, 0.11, 0.42), vec3(0.34, 0.07, 0.38), smoothstep(-0.15, 0.15, w.y));
+      hue = mix(hue, vec3(0.02, 0.30, 0.36), smoothstep(0.02, 0.2, w.z));
+      vec3 c = hue * band * (0.25 + cloud) * 0.75 + vec3(0.55, 0.36, 0.3) * core * cloud * 0.6 + hue * wisp * band * 0.5;
+      c *= 1.0 - 0.75 * dust * core;
+      vec3 cell = floor(d * 520.0); c += vec3(0.8, 0.85, 1.0) * step(0.9965 - 0.008 * band, hh(cell)) * (0.15 + 0.6 * hh(cell + 3.0));
+      gl_FragColor = vec4(c + hue * 0.035, 1.0); }` }));
+  renderer.setRenderTarget(sky2); renderer.render(paintSky, new THREE.Camera()); renderer.setRenderTarget(null);
+  const milky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 32), new THREE.MeshBasicMaterial({ map: sky2.texture, side: THREE.BackSide, depthWrite: false, fog: false }));
   milky.renderOrder = -10; scene.add(milky);
 
   // post: light rays from the Sun, gentle motion blur, ACES filmic grade
-  const rays = new ShaderPass(RAYS), blur = new AfterimagePass(0.4);
-  comp.addPass(rays); comp.addPass(blur); comp.addPass(new ShaderPass(GRADE));
-  comp.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-  const render = comp.render.bind(comp), last = new THREE.Vector3(), v = new THREE.Vector3(), clock = new THREE.Clock();
+  const rays = new ShaderPass(RAYS);
+  comp.addPass(rays); comp.addPass(new ShaderPass(GRADE));
+  comp.setPixelRatio(1);
+  const render = comp.render.bind(comp), v = new THREE.Vector3(), clock = new THREE.Clock();
   let frames = 0, total = 0, fast = true;
   comp.render = () => {
     const dt = clock.getDelta();
@@ -129,9 +140,7 @@ export function addLobby(renderer, sm) {
     rays.uniforms.center.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     rays.uniforms.power.value = v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3 ? 0.7 : 0;
     rays.enabled = fast && rays.uniforms.power.value > 0;
-    blur.enabled = fast && last.distanceTo(cam.position) > 0.015;
-    last.copy(cam.position);
-    if (fast && dt < 0.5) { total += dt; if (++frames === 90) { if (total / frames > 0.028) { fast = false; comp.setPixelRatio(0.85); } frames = 0; total = 0; } }
+    if (fast && dt < 0.5) { total += dt; if (++frames === 90) { if (total / frames > 0.028) { fast = false; comp.setPixelRatio(0.75); } frames = 0; total = 0; } }
     render();
   };
 }
