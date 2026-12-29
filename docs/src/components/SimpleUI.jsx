@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import './SimpleUI.css';
+import './Polish.css';
 import { useSim } from '../state/simulationStore.js';
 import { useLayout } from '../state/layoutStore.js';
 import { loadRealData } from '../data/realData.js';
@@ -44,6 +45,11 @@ export default function SimpleUI({ onClassic }) {
   const picked = selected !== null && info;
   const step = picked ? 1 : 0;
   const Panel = panel?.[1];
+  useEffect(() => {                       // Esc closes the Explore menu
+    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); setTopic(null); setPanel(null); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const incl = picked ? debris.find((d) => d.id === info.norad)?.i : null;
   const maxLat = incl == null ? null : Math.min(incl, 180 - incl);
 
