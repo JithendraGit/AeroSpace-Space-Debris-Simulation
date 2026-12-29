@@ -54,8 +54,7 @@ const EARTH = `uniform sampler2D dayMap, nightMap, specMap; uniform vec3 sun; va
     float slope = dot(texture2D(dayMap, vUv - px).rgb - texture2D(dayMap, vUv + px).rgb, vec3(0.333));
     vec3 land = lin(texture2D(dayMap, vUv).rgb) * (0.1 + 1.5 * max(nl, 0.0)) * (1.0 + (1.0 - sea) * slope * 2.5);
     vec3 night = lin(texture2D(nightMap, vUv).rgb) * vec3(2.2, 1.6, 0.9) + lin(texture2D(dayMap, vUv).rgb) * 0.025;
-    vec3 r = reflect(-sun, n); float s = max(dot(r, v), 0.0);
-    vec3 c = mix(night, land, day) + sea * day * (vec3(1.0, 0.85, 0.62) * (pow(s, 180.0) * 2.2 + pow(s, 18.0) * 0.18));   // clear-coat style ocean glint
+    vec3 c = mix(night, land, day);
     float edge = pow(1.0 - max(dot(n, v), 0.0), 2.5);
     c = mix(c, vec3(0.16, 0.42, 0.95), edge * day * 0.75) + vec3(0.5, 0.3, 0.18) * edge * exp(-30.0 * nl * nl) * 0.08 + vec3(0.02, 0.07, 0.22) * edge;
     gl_FragColor = vec4(c, 1.0); }`;
@@ -99,7 +98,7 @@ export function addLobby(renderer, sm) {
   moon.material = shader('uniform sampler2D map; uniform vec3 sunDir; varying vec3 vN; varying vec2 vUv; void main(){ float d = smoothstep(-0.05, 0.8, dot(normalize(vN), normalize(sunDir))); gl_FragColor = vec4(texture2D(map, vUv).rgb * (0.03 + 1.3 * d), 1.0); }',
     { map: { value: paint(rocky([70, 70, 72], [190, 188, 182], 0.4)) }, sunDir: moonDir });
 
-  // Earth: finer mesh, relief, ocean glint, warm night lights and a blue-to-sunset atmosphere
+  // Earth: finer mesh, relief, warm night lights and a blue-to-sunset atmosphere
   const u = earth.material.uniforms;
   earth.geometry = new THREE.SphereGeometry(1, 160, 120);
   earth.material = shader(EARTH, u);
