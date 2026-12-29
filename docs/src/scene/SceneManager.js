@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createComposer } from './postprocessing/ComposerSetup.js';
 import { createEarth } from './EarthMesh.js';
 import { addCinematics } from './CinematicFX.js';
+import { addLobby } from './CinematicLobby.js';
 import { createAxis } from './AxisOverlay.js';
 import { createDebris } from './DebrisInstancedMesh.js';
 import { createFootprint } from './HazardCorridor.js';
@@ -31,7 +32,8 @@ export class SceneManager {
     this.sky = createSolarBackdrop();
     this.scene.add(this.stars, this.sky, this.earth, this.bulge, this.debris, this.foot, this.trail);
     this.scene.add(createAxis());
-    this.comp = createComposer(this.r, this.scene, this.cam);
+    this.comp = createComposer(this.r, this.scene, this.cam, { strength: 0.55, radius: 0.55, threshold: 0.9 });
+    addLobby(this.r, this);
 
     this.impact = new ImpactScene();
     this.compImpact = createComposer(this.r, this.impact.scene, this.impact.cam, { strength: 0.55, radius: 0.45, threshold: 0.85 });

@@ -1,0 +1,137 @@
+// Realism layer for the main view: textured Sun, planets, Moon and Earth, Milky Way haze, filmic grade.
+import * as THREE from 'three';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { RAYS, GRADE } from './CinematicFX.js';
+import { SUN } from './EarthMesh.js';
+
+const VS = 'varying vec3 vP, vN, vW; varying vec2 vUv; void main(){ vUv = uv; vP = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+const NOISE = `float hh(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
+float nz(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * nz(p); p *= 2.1; a *= 0.5; } return s; }`;
+const shader = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, ...extra });
+
+// seamless procedural planet maps, painted once
+const h = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+function noise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (t) => t * t * (3 - 2 * t), u = e(x - i), v = e(y - j), w = e(z - k), m = (a, b, t) => a + (b - a) * t;
+  return m(m(m(h(i, j, k), h(i + 1, j, k), u), m(h(i, j + 1, k), h(i + 1, j + 1, k), u), v), m(m(h(i, j, k + 1), h(i + 1, j, k + 1), u), m(h(i, j + 1, k + 1), h(i + 1, j + 1, k + 1), u), v), w);
+}
+const fbm = (x, y, z) => noise(x, y, z) * 0.55 + noise(x * 2.3, y * 2.3, z * 2.3) * 0.28 + noise(x * 5.7, y * 5.7, z * 5.7) * 0.17;
+const mix = (a, b, t) => a.map((c, i) => c + (b[i] - c) * Math.min(1, Math.max(0, t)));
+function paint(fn) {
+  const c = document.createElement('canvas'); c.width = 384; c.height = 192;
+  const g = c.getContext('2d'), img = g.createImageData(384, 192);
+  for (let y = 0; y < 192; y++) for (let x = 0; x < 384; x++) {
+    const lat = (0.5 - y / 192) * Math.PI, lon = (x / 384) * Math.PI * 2;
+    img.data.set([...fn(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), lat, lon), 255], (y * 384 + x) * 4);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const rocky = (lo, hi, pits) => (x, y, z) => { const n = fbm(x * 3, y * 3, z * 3), c = noise(x * 11, y * 11, z * 11); return mix(lo, hi, (n - 0.3) * 2.2 - (c > 0.72 ? pits : 0) + (c > 0.68 && c <= 0.72 ? pits : 0)); };
+const bands = (colors, freq, warp) => (x, y, z) => { const t = (y * freq + fbm(x * 3, y * 9, z * 3) * warp + 20) % colors.length, i = Math.floor(t); return mix(colors[i], colors[(i + 1) % colors.length], t - i); };
+const LOOKS = {
+  Mercury: [rocky([80, 72, 66], [185, 172, 160], 0.45), 0x000000],
+  Venus: [bands([[238, 214, 160], [214, 176, 112], [247, 232, 190]], 3, 2.4), 0xffd99a],
+  Mars: [(x, y, z, lat) => (Math.abs(lat) > 1.3 ? [235, 232, 228] : mix([120, 52, 32], [222, 128, 70], (fbm(x * 2.5, y * 2.5, z * 2.5) - 0.3) * 2.4)), 0xff8a55],
+  Jupiter: [(x, y, z, lat, lon) => { const b = bands([[226, 205, 176], [166, 112, 78], [240, 228, 205], [190, 150, 112]], 7, 1.6)(x, y, z); return mix(b, [185, 78, 48], 1.6 - Math.hypot((lat + 0.38) * 9, (lon - 2) * 5)); }, 0xf0d2aa],
+  Saturn: [bands([[232, 212, 158], [198, 170, 118], [244, 229, 188]], 6, 0.6), 0xf3dfa8],
+  Uranus: [bands([[160, 222, 228], [178, 232, 236]], 3, 0.3), 0x9ff4ff],
+  Neptune: [bands([[52, 90, 200], [72, 122, 232], [44, 74, 170]], 3, 1.1), 0x5f8cff],
+};
+const PLANET = `uniform sampler2D map; uniform vec3 sunPos, rim; varying vec3 vN, vW; varying vec2 vUv;
+  void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW), l = normalize(sunPos - vW);
+    float day = smoothstep(-0.25, 0.9, dot(n, l)); float edge = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    gl_FragColor = vec4(texture2D(map, vUv).rgb * (0.12 + 1.25 * day) * (0.55 + 0.45 * max(dot(n, v), 0.0)) + rim * edge * (0.15 + day), 1.0); }`;
+
+const EARTH = `uniform sampler2D dayMap, nightMap, specMap; uniform vec3 sun; varying vec3 vN, vW; varying vec2 vUv;
+  vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+  void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
+    float sea = texture2D(specMap, vUv).r, nl = dot(n, sun), day = smoothstep(-0.12, 0.35, nl);
+    vec2 px = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    float slope = dot(texture2D(dayMap, vUv - px).rgb - texture2D(dayMap, vUv + px).rgb, vec3(0.333));
+    vec3 land = lin(texture2D(dayMap, vUv).rgb) * (0.1 + 1.5 * max(nl, 0.0)) * (1.0 + (1.0 - sea) * slope * 2.5);
+    vec3 night = lin(texture2D(nightMap, vUv).rgb) * vec3(2.2, 1.6, 0.9) + lin(texture2D(dayMap, vUv).rgb) * 0.025;
+    vec3 r = reflect(-sun, n); float s = max(dot(r, v), 0.0);
+    vec3 c = mix(night, land, day) + sea * day * (vec3(1.0, 0.85, 0.62) * (pow(s, 180.0) * 2.2 + pow(s, 18.0) * 0.18));   // clear-coat style ocean glint
+    float edge = pow(1.0 - max(dot(n, v), 0.0), 2.5);
+    c = mix(c, vec3(0.16, 0.42, 0.95), edge * day * 0.75) + vec3(0.9, 0.32, 0.08) * edge * exp(-18.0 * nl * nl) * 0.5;
+    gl_FragColor = vec4(c, 1.0); }`;
+
+export function addLobby(renderer, sm) {
+  const { scene, cam, comp, sky, earth } = sm, time = { value: 0 }, sunPos = { value: new THREE.Vector3() };
+  const [sun, , moon] = sky.children;
+  sky.children.forEach((o) => { if (o.isLine) o.visible = false; });   // the long blue line across the screen
+
+  // Sun: boiling photosphere with sunspots and limb darkening, plus a streaming corona
+  sun.material.visible = false; sun.scale.z = sun.scale.x;              // sprites are flat in z by default
+  const surface = new THREE.Mesh(new THREE.SphereGeometry(0.17, 96, 64), shader(`${NOISE} uniform float time; varying vec3 vP, vN, vW;
+    void main(){ vec3 p = vP * 38.0; float cells = fbm(p * 1.6 + vec3(time * 0.18)), flow = fbm(p * 0.5 - vec3(time * 0.05)), spot = smoothstep(0.66, 0.74, fbm(p * 0.42 + 7.0));
+      float mu = max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0);
+      vec3 c = mix(vec3(0.75, 0.13, 0.0), vec3(1.65, 0.8, 0.16), smoothstep(0.28, 0.72, cells * 0.6 + flow * 0.4));
+      gl_FragColor = vec4(c * (0.35 + 0.65 * pow(mu, 0.55)) * (1.0 - 0.75 * spot), 1.0); }`, { time }));
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), shader(`${NOISE} uniform float time; varying vec2 vUv;
+    void main(){ vec2 q = (vUv - 0.5) * 1.1; float r = length(q) / 0.17, a = atan(q.y, q.x);
+      float streak = fbm(vec3(cos(a) * 5.0, sin(a) * 5.0, r * 0.8 - time * 0.12));
+      float glow = exp(-(r - 1.0) * (3.2 - 2.0 * streak)) * step(0.97, r) * smoothstep(3.2, 1.6, r);
+      gl_FragColor = vec4(vec3(1.6, 0.6, 0.12) * glow * (0.35 + streak), 1.0); }`, { time }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  corona.onBeforeRender = (r, s, camera) => { corona.quaternion.copy(camera.quaternion); corona.updateMatrixWorld(); };
+  sun.add(surface, corona);
+
+  // planets: high-poly spheres with painted surfaces, lit from the Sun's direction
+  Object.values(LOOKS).forEach(([fn, rim], i) => {
+    const sprite = sky.children[4 + i * 2], saturn = i === 4;
+    sprite.material.visible = false; sprite.scale.z = sprite.scale.x;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 64, 48), shader(PLANET, { map: { value: paint(fn) }, sunPos, rim: { value: new THREE.Color(rim).multiplyScalar(0.6) } }));
+    ball.rotation.z = saturn ? 0.45 : 0.1;
+    if (saturn) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.64, 1.1, 128, 1), shader('varying vec3 vP; void main(){ float r = length(vP.xy); float b = 0.55 + 0.45 * sin(r * 90.0) * sin(r * 37.0); float gap = step(0.012, abs(r - 0.9)); gl_FragColor = vec4(vec3(0.75, 0.62, 0.42) * (0.6 + b), b * gap * 0.85); }', {}, { transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2 + 0.35; ball.add(ring);
+    }
+    sprite.add(ball);
+  });
+
+  // Moon with craters
+  const moonDir = moon.material.uniforms.sunDir;
+  moon.geometry = new THREE.SphereGeometry(moon.geometry.parameters.radius, 96, 64);
+  moon.material = shader('uniform sampler2D map; uniform vec3 sunDir; varying vec3 vN; varying vec2 vUv; void main(){ float d = smoothstep(-0.05, 0.8, dot(normalize(vN), normalize(sunDir))); gl_FragColor = vec4(texture2D(map, vUv).rgb * (0.03 + 1.3 * d), 1.0); }',
+    { map: { value: paint(rocky([70, 70, 72], [190, 188, 182], 0.4)) }, sunDir: moonDir });
+
+  // Earth: finer mesh, relief, ocean glint, warm night lights and a blue-to-sunset atmosphere
+  const u = earth.material.uniforms;
+  earth.geometry = new THREE.SphereGeometry(1, 256, 192);
+  earth.material = shader(EARTH, u);
+
+  // faint Milky Way haze behind everything
+  const milky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 32), shader(`${NOISE} varying vec3 vP;
+    void main(){ vec3 d = normalize(vP); float band = exp(-pow(dot(d, normalize(vec3(0.3, 0.85, -0.45))) * 3.4, 2.0));
+      float n = fbm(d * 6.0), dust = fbm(d * 13.0 + 3.0);
+      vec3 c = mix(vec3(0.02, 0.035, 0.09), vec3(0.11, 0.07, 0.07), n) * band * smoothstep(0.25, 0.8, n) * (1.0 - 0.6 * dust);
+      gl_FragColor = vec4(c, 1.0); }`, {}, { side: THREE.BackSide, depthWrite: false }));
+  milky.renderOrder = -10; scene.add(milky);
+
+  // post: light rays from the Sun, gentle motion blur, ACES filmic grade
+  const rays = new ShaderPass(RAYS), blur = new AfterimagePass(0.4);
+  comp.addPass(rays); comp.addPass(blur); comp.addPass(new ShaderPass(GRADE));
+  comp.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  const render = comp.render.bind(comp), last = new THREE.Vector3(), v = new THREE.Vector3(), clock = new THREE.Clock();
+  let frames = 0, total = 0, fast = true;
+  comp.render = () => {
+    const dt = clock.getDelta();
+    time.value += dt;
+    sun.getWorldPosition(sunPos.value);
+    SUN.copy(sunPos.value).normalize();                        // daylight now comes from the drawn Sun
+    milky.position.copy(cam.position);
+    v.copy(sunPos.value).project(cam);
+    rays.uniforms.center.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    rays.uniforms.power.value = v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3 ? 0.7 : 0;
+    rays.enabled = fast && rays.uniforms.power.value > 0;
+    blur.enabled = fast && last.distanceTo(cam.position) > 0.015;
+    last.copy(cam.position);
+    if (fast && dt < 0.5) { total += dt; if (++frames === 90) { if (total / frames > 0.028) { fast = false; comp.setPixelRatio(0.85); } frames = 0; total = 0; } }
+    render();
+  };
+}

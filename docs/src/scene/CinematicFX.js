@@ -7,13 +7,13 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 const BASE = import.meta.env.BASE_URL, R = 637.1, NP = 260;
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
 
-const RAYS = { uniforms: { tDiffuse: { value: null }, center: { value: new THREE.Vector2(0.5, 0.5) }, power: { value: 0 } }, vertexShader: VS,
+export const RAYS = { uniforms: { tDiffuse: { value: null }, center: { value: new THREE.Vector2(0.5, 0.5) }, power: { value: 0 } }, vertexShader: VS,
   fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 center; uniform float power; varying vec2 vUv;
   void main(){ vec4 base = texture2D(tDiffuse, vUv); vec2 step_ = (center - vUv) / 20.0; vec2 p = vUv; vec3 sum = vec3(0.0); float w = 1.0;
     for (int i = 0; i < 20; i++) { p += step_; sum += max(texture2D(tDiffuse, p).rgb - 1.2, 0.0) * w; w *= 0.85; }
     gl_FragColor = vec4(base.rgb + sum * 0.05 * power, 1.0); }` };
 
-const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: VS,
+export const GRADE = { uniforms: { tDiffuse: { value: null } }, vertexShader: VS,
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
   vec3 aces(vec3 v){ const mat3 i = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777); const mat3 o = mat3(1.60475,-0.10208,-0.00327, -0.53108,1.10813,-0.07276, -0.07367,-0.00605,1.07602);
     v = i * v; vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return clamp(o * (a / b), 0.0, 1.0); }
