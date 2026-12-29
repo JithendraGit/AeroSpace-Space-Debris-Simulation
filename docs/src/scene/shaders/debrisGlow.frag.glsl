@@ -1,24 +1,16 @@
-uniform float time; varying vec3 vColor; varying float vSel, vSpin;
+uniform float time; varying vec3 vColor; varying float vSel;
 void main() {
-  vec2 p = (gl_PointCoord - 0.5) * 2.0;
-  float r = length(p);
+  float r = length(gl_PointCoord - 0.5) * 2.0;
   if (r > 1.0) discard;
-  float c = cos(vSpin), s = sin(vSpin);
-  vec2 q = mat2(c, -s, s, c) * p;
-  // a jagged five-sided fragment with a lit facet and a glossy glint
-  float a = atan(q.y, q.x), edge = 0.52 * (0.8 + 0.22 * sin(a * 3.0 + 1.0) + 0.12 * sin(a * 5.0));
-  float core = 1.0 - smoothstep(edge - 0.08, edge + 0.04, r);
-  float rim = (1.0 - smoothstep(edge + 0.14, edge + 0.24, r)) * (1.0 - core);   // dark outline: visible on bright backgrounds
-  float light = 0.8 + 0.55 * step(0.0, q.x + q.y * 0.6);
-  float glint = pow(max(0.0, sin(vSpin * 1.7)), 24.0) * (1.0 - smoothstep(0.0, 0.35, length(q - 0.12)));
-  float halo = pow(1.0 - r, 2.0) * 0.4;
-  vec3 col = vColor * light * 1.05 + vec3(2.0) * glint;
-  float alpha = max(core, max(rim * 0.85, halo));
-  col = mix(vColor, col, core);
-  col = mix(col, vec3(0.0), rim * 0.9);
-  if (vSel > 0.5) {                                        // pulsing target ring around the chosen one
-    float ring = 1.0 - smoothstep(0.03, 0.09, abs(r - 0.82 - 0.08 * sin(time * 5.0)));
-    col = mix(col, vec3(3.0), ring); alpha = max(alpha, ring);
+  // a small, smooth bead of light: pale centre, coloured edge, faint halo
+  float core = 1.0 - smoothstep(0.34, 0.56, r);
+  vec3 col = mix(vColor, vec3(1.0), 0.55 * (1.0 - smoothstep(0.0, 0.4, r)));
+  float alpha = max(core, pow(1.0 - r, 2.0) * 0.45);
+  if (vSel > 0.5) {                                   // thin ring around the chosen one
+    float dotCore = 1.0 - smoothstep(0.18, 0.26, r);
+    float ring = 1.0 - smoothstep(0.035, 0.085, abs(r - 0.8 - 0.05 * sin(time * 3.0)));
+    col = mix(vColor, vec3(1.0), max(ring, dotCore * 0.6));
+    alpha = max(ring, dotCore);
   }
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col * 0.95, alpha);
 }
