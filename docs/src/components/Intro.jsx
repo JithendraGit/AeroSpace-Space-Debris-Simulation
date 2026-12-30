@@ -1,48 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRealData } from '../data/realData.js';
 import { useSim } from '../state/simulationStore.js';
+import './Intro.css';
 
 export default function Intro() {
   const [phase, setPhase] = useState('show');
-  const [loaded, setCount] = useState(null);
+  const [data, setData] = useState(null), [shown, setShown] = useState(0);
   const ids = useSim((s) => s.catalogIds);
-  const count = loaded && ids ? ids.length : loaded; // same total as the rest of the site
-  const done = useRef(false), finishRef = useRef(() => {});
+  const total = data ? (ids ? ids.length : data.debris?.length || 0) : null;   // same total as the rest of the site
+  const ready = data !== null && !!ids;
+  const done = useRef(false);
+
+  const enter = () => {
+    if (done.current) return;
+    done.current = true;
+    setPhase('out');
+    document.body.classList.remove('intro-active');
+    document.body.classList.add('intro-done');
+    setTimeout(() => setPhase('gone'), 1300);
+  };
 
   useEffect(() => {
     document.body.classList.add('intro-active');
-    loadRealData().then((d) => setCount(d.debris ? d.debris.length : 0));
-    const finish = () => {
-      if (done.current) return;
-      done.current = true;
-      setPhase('fade');
-      document.body.classList.remove('intro-active');
-      document.body.classList.add('intro-done');
-      setTimeout(() => setPhase('gone'), 900);
-    };
-    finishRef.current = finish;
-    const t = setTimeout(finish, 4200);
-    return () => clearTimeout(t);
+    loadRealData().then(setData);
+    const stuck = setTimeout(enter, 20000);          // never trap the visitor if something fails to load
+    return () => clearTimeout(stuck);
   }, []);
+  useEffect(() => { if (!ready) return undefined; const t = setTimeout(enter, 9000); return () => clearTimeout(t); }, [ready]);
+  useEffect(() => {                                  // count up to the number of tracked objects
+    if (!total) return undefined;
+    let frame, start;
+    const step = (now) => {
+      start ??= now;
+      const k = Math.min(1, (now - start) / 1600);
+      setShown(Math.round(total * (1 - (1 - k) ** 3)));
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [total]);
 
   if (phase === 'gone') return null;
+  const stamp = data?.meta?.generatedAt;
   return (
-    <div className={'intro' + (phase === 'fade' ? ' out' : '')} onClick={() => finishRef.current()}>
-      <svg className="intro-orbit" viewBox="-120 -120 240 240" aria-hidden="true">
-        <ellipse cx="0" cy="0" rx="100" ry="38" className="o1" />
-        <ellipse cx="0" cy="0" rx="76" ry="76" className="o2" />
-        <ellipse cx="0" cy="0" rx="100" ry="38" className="o3" />
-        <circle cx="0" cy="0" r="22" className="earth" />
-        <circle cx="100" cy="0" r="3.5" className="sat" />
-      </svg>
-      <div className="intro-eyebrow">AeroSpace Space Debris Simulation</div>
-      <h1 className="intro-title">DEBRIS ATLAS</h1>
-      <div className="intro-sub">Real orbits. Real debris. Honest physics.</div>
-      <div className="intro-load">
-        <div className="intro-bar"><i /></div>
-        <small>{count === null ? 'Loading catalog...' : count > 0 ? `${count.toLocaleString()} real tracked objects ready` : 'Demo catalog ready'}</small>
-      </div>
-      <small className="intro-skip">Click anywhere to skip</small>
+    <div className={'opening' + (phase === 'out' ? ' out' : '')} onClick={() => ready && enter()}>
+      <header>
+        <div className="op-eyebrow">AeroSpace Space Debris Simulation</div>
+        <h1>DEBRIS ATLAS</h1>
+        <p>Real orbits. Real debris. See what passes over you.</p>
+      </header>
+      <footer>
+        <div className="op-stats">
+          <div><b>{total === null ? '...' : shown.toLocaleString()}</b>objects tracked</div>
+          <div><b>RK4</b>reentry modelling</div>
+          <div><b>{stamp ? new Date(stamp).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '...'}</b>data downloaded</div>
+        </div>
+        <div className="op-action">
+          {ready ? <button onClick={enter}>Start exploring</button> : <div className="op-load"><i />Preparing the sky...</div>}
+        </div>
+      </footer>
     </div>
   );
 }
