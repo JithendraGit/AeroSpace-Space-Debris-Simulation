@@ -21,11 +21,11 @@ function noise(x, y, z) {
 const fbm = (x, y, z) => noise(x, y, z) * 0.55 + noise(x * 2.3, y * 2.3, z * 2.3) * 0.28 + noise(x * 5.7, y * 5.7, z * 5.7) * 0.17;
 const mix = (a, b, t) => a.map((c, i) => c + (b[i] - c) * Math.min(1, Math.max(0, t)));
 function paint(fn) {
-  const c = document.createElement('canvas'); c.width = 384; c.height = 192;
-  const g = c.getContext('2d'), img = g.createImageData(384, 192);
-  for (let y = 0; y < 192; y++) for (let x = 0; x < 384; x++) {
-    const lat = (0.5 - y / 192) * Math.PI, lon = (x / 384) * Math.PI * 2;
-    img.data.set([...fn(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), lat, lon), 255], (y * 384 + x) * 4);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d'), img = g.createImageData(128, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const lat = (0.5 - y / 64) * Math.PI, lon = (x / 128) * Math.PI * 2;
+    img.data.set([...fn(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), lat, lon), 255], (y * 128 + x) * 4);
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
@@ -106,45 +106,10 @@ export function addLobby(renderer, sm) {
   // Milky Way at its real position in the sky: warm central bulge, dark dust rifts, painted once
   const eq = (ra, dec) => { const a = ra * Math.PI / 180, d = dec * Math.PI / 180; return new THREE.Vector3(Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)); };
   const N = eq(192.859, 27.128), C = eq(266.405, -28.936), B = new THREE.Vector3().crossVectors(N, C);   // galactic pole and centre
-  const sky2 = new THREE.WebGLCubeRenderTarget(2048);
-  const paintSky = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), new THREE.ShaderMaterial({ uniforms: { N: { value: N }, C: { value: C }, B: { value: B } }, side: THREE.BackSide,
-    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 N, C, B; varying vec3 vDir;
-    float hh(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-    float nz(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-      return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y),
-                 mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }
-    float fine(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 7; i++) { s += a * nz(p); p = p * 2.13 + 1.7; a *= 0.53; } return s; }
-    float ridge(vec3 p){ float s = 0.0, a = 0.55; for (int i = 0; i < 5; i++) { float r = 1.0 - abs(nz(p) * 2.0 - 1.0); s += a * r * r; p = p * 2.2 + 3.1; a *= 0.5; } return s; }
-    void main(){ vec3 d = normalize(vDir);
-      float lat = asin(clamp(dot(d, N), -1.0, 1.0)), lon = atan(dot(d, B), dot(d, C));
-      vec3 w = vec3(fine(d * 5.0), fine(d * 5.0 + 4.0), fine(d * 5.0 + 8.0)) - 0.5;
-      float mid = exp(-lon * lon * 0.8), width = 0.07 + 0.10 * mid;
-      float y = lat + w.x * 0.14;
-      float band = exp(-pow(y / width, 2.0)), halo = exp(-pow(y / (width * 2.8), 2.0));
-      float clouds = smoothstep(0.32, 0.72, fine(d * 11.0 + w * 3.0));
-      float knots = smoothstep(0.5, 0.8, fine(d * 38.0 + w * 6.0));
-      // outer glow: deep blue; inner band: grey violet; core: cream and amber
-      vec3 c = vec3(0.012, 0.022, 0.058) * halo * (0.5 + 0.7 * mid);
-      c += vec3(0.075, 0.082, 0.135) * band * (0.25 + 1.3 * clouds);
-      c += vec3(0.36, 0.20, 0.085) * band * mid * (0.15 + 1.5 * clouds) * (0.55 + knots);
-      c += vec3(0.62, 0.47, 0.27) * exp(-pow((y + 0.015) / 0.055, 2.0) - lon * lon * 7.0) * (0.35 + clouds + knots);
-      c += vec3(0.10, 0.17, 0.34) * band * smoothstep(0.55, 0.75, fine(d * 7.0 + 11.0)) * knots * 1.6;            // young blue star clouds
-      c += vec3(0.34, 0.07, 0.16) * band * smoothstep(0.73, 0.82, fine(d * 24.0 + 21.0));                          // pink gas nebulae
-      // branching dust lanes, thickest along the middle of the band
-      float lane = exp(-pow((y + w.y * 0.12) / (width * 0.6), 2.0));
-      float fil = smoothstep(0.55, 0.76, ridge(d * 9.0 + w * 5.0)) * smoothstep(0.36, 0.6, fine(d * 6.0 + w * 2.0 + 2.0));
-      float thin = smoothstep(0.64, 0.80, ridge(d * 30.0 + w * 9.0));
-      float dust = clamp(fil * lane * 1.15 + thin * band * 0.5, 0.0, 0.93);
-      c = mix(c, vec3(0.020, 0.010, 0.008) * (0.4 + mid), dust);
-      // countless unresolved stars, one per texture pixel so no patterns form
-      float g = hh(d * 1931.7), g2 = hh(d.zxy * 2477.3);
-      c *= 0.9 + 0.2 * g;                                                  // only a light grain, so it stays clean
-      c += mix(vec3(0.6, 0.72, 1.0), vec3(1.0, 0.82, 0.6), g2) * step(0.9982 - 0.012 * band * (1.0 - dust), g) * (0.12 + 0.7 * g2 * g2);
-      gl_FragColor = vec4(pow(c * 0.75 + vec3(0.0012, 0.0016, 0.0035), vec3(1.0 / 2.2)) + (g2 - 0.5) / 255.0, 1.0); }` }));
-  const paintScene = new THREE.Scene(); paintScene.add(paintSky);
-  new THREE.CubeCamera(0.1, 100, sky2).update(renderer, paintScene);
-  const milky = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: sky2.texture } },
+  // the sky was painted once ahead of time, so reloading only has to load six pictures
+  const skyImages = new THREE.CubeTextureLoader().setPath(`${import.meta.env.BASE_URL}textures/sky/`).load(['px', 'nx', 'py', 'ny', 'pz', 'nz'].map((f) => `${f}.jpg`));
+  skyImages.colorSpace = THREE.NoColorSpace;                 // the shader below does the colour conversion
+  const milky = new THREE.Mesh(new THREE.SphereGeometry(500, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: skyImages } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform samplerCube map; varying vec3 vDir; void main(){ gl_FragColor = vec4(pow(textureCube(map, vDir).rgb, vec3(2.2)), 1.0); }' }));
   milky.renderOrder = -10; scene.add(milky);

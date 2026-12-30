@@ -37,7 +37,6 @@ export class SceneManager {
 
     this.impact = new ImpactScene();
     this.compImpact = createComposer(this.r, this.impact.scene, this.impact.cam, { strength: 0.55, radius: 0.45, threshold: 0.85 });
-    addCinematics(this.r, this.impact, this.compImpact);
 
     this.solar = new SolarSystemScene();
     this.solarCtl = new OrbitControls(this.solar.cam, canvas);
@@ -147,6 +146,7 @@ export class SceneManager {
 
   startImpact(model, onPhase, onTel) {
     try {
+      if (!this.cinematic) { addCinematics(this.r, this.impact, this.compImpact); this.cinematic = true; }   // built on first use
       if (this.mode === 'solar') useSim.getState().setView('earth');
       this.impact.start(model, onPhase, onTel); this.mode = 'impact';
     } catch (e) {
