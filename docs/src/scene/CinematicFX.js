@@ -168,6 +168,41 @@ export function addCinematics(renderer, fx, composer) {
     fragmentShader: 'uniform float heat; uniform float time; varying float f; varying vec3 q; void main(){ float n = 0.75 + 0.25 * sin(q.x * 14.0 + time * 22.0) * sin(q.y * 17.0); vec3 c = mix(vec3(1.0,0.22,0.04), vec3(1.0,0.8,0.5), clamp(q.x, 0.0, 1.0)); gl_FragColor = vec4(c * 2.2 * n, pow(f, 1.6) * (1.0 - f * 0.35) * heat); }' }));
   scene.add(sheath);
 
+  // space above, a thin blue limb of air on the horizon
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `varying vec3 d;
+    void main(){ vec3 n = normalize(d); float up = n.y + 0.19;                                  // the horizon sits below eye level up here
+      vec3 c = mix(vec3(0.0015, 0.003, 0.012), vec3(0.02, 0.09, 0.3), exp(-max(up, 0.0) * 9.0));
+      c += vec3(0.25, 0.55, 1.0) * exp(-abs(up) * 38.0) * 0.35;
+      c += vec3(1.0, 0.55, 0.25) * pow(max(dot(n, normalize(vec3(-0.5, -0.1, -0.85))), 0.0), 40.0) * 0.5;   // low sun
+      gl_FragColor = vec4(c, 1.0); }` }));
+  sky.renderOrder = -10; scene.add(sky);
+  const limb = new THREE.Mesh(new THREE.SphereGeometry(R + 4.5, 256, 192), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 n, w; void main(){ n = normalize(mat3(modelMatrix) * normal); w = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w,1.0); }',
+    fragmentShader: 'varying vec3 n, w; void main(){ float rim = pow(1.0 - abs(dot(normalize(n), normalize(cameraPosition - w))), 6.0); gl_FragColor = vec4(vec3(0.16, 0.45, 1.0) * rim * 0.3, 1.0); }' }));
+  limb.position.set(0, -R, 0); scene.add(limb);
+
+  // streaming plasma wake: faint violet as the air is first felt, then white-orange
+  const cone = new THREE.ConeGeometry(1, 1, 48, 24, true); cone.rotateZ(Math.PI / 2); cone.translate(-0.5, 0, 0);
+  const wake = new THREE.Mesh(cone, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, heat: { value: 0 } },
+    vertexShader: 'varying float along, face; varying vec3 q; void main(){ q = position; along = -position.x; vec4 m = modelViewMatrix * vec4(position,1.0); face = abs(dot(normalize(normalMatrix * normal), normalize(-m.xyz))); gl_Position = projectionMatrix * m; }',
+    fragmentShader: `uniform float time, heat; varying float along, face; varying vec3 q;
+    void main(){ float a = atan(q.z, q.y);
+      float streak = 0.55 + 0.45 * sin(a * 9.0 + sin(along * 17.0 - time * 14.0) * 2.0) * sin(along * 41.0 - time * 31.0 + a * 4.0);
+      vec3 hot = mix(vec3(2.6, 1.7, 0.9), vec3(1.4, 0.3, 0.05), smoothstep(0.0, 0.7, along));
+      vec3 c = mix(vec3(0.45, 0.3, 1.2), hot, smoothstep(0.1, 0.65, heat));
+      gl_FragColor = vec4(c * streak * pow(1.0 - along, 1.7) * pow(face, 1.5) * (0.3 + heat), 1.0); }` }));
+  scene.add(wake);
+
+  // soft round sparks instead of square particles
+  const puff = document.createElement('canvas'); puff.width = puff.height = 64;
+  const pg = puff.getContext('2d'), soft = pg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  soft.addColorStop(0, 'rgba(255,255,255,1)'); soft.addColorStop(0.4, 'rgba(255,255,255,0.6)'); soft.addColorStop(1, 'rgba(255,255,255,0)');
+  pg.fillStyle = soft; pg.fillRect(0, 0, 64, 64);
+  const round = new THREE.CanvasTexture(puff);
+
   const rays = new ShaderPass(RAYS);
   composer.addPass(rays);
   let slow = 0, frames = 0, sharp = true;
@@ -196,12 +231,25 @@ export function addCinematics(renderer, fx, composer) {
     update(dt);
     if (!fx.model) return;
     const sdt = Math.max(0, fx.t - before), heat = fx.bodyHolder.visible && fx.glow.visible ? Math.min(1, fx.glow.material.opacity) : 0;
+    const altKm = (Math.hypot(fx.bodyHolder.position.x, fx.bodyHolder.position.y + R, fx.bodyHolder.position.z) - R) * 10;
+    const burn = 0.22 + 0.78 * (1 - THREE.MathUtils.smoothstep(altKm, 78, 112));
+    const fire = heat * burn;
+    fx.glow.scale.multiplyScalar(burn); fx.core.scale.multiplyScalar(burn);
     fx.bow.visible = false; fx.drop.visible = false;                                   // replaced by the sheath
     fx.bodyHolder.scale.multiplyScalar(2.4);                 // big enough to read its shape and texture
     fx.glow.scale.multiplyScalar(0.45); fx.core.scale.multiplyScalar(0.5); fx.glow.material.opacity *= 0.6;
-    sheath.visible = heat > 0.25; sheath.position.copy(fx.bodyHolder.position);
-    sheath.scale.setScalar(fx.bodyScale * (1.5 + 0.8 * heat));
-    sheath.material.uniforms.time.value += sdt; sheath.material.uniforms.heat.value = heat;
+    sheath.visible = fire > 0.12; sheath.position.copy(fx.bodyHolder.position);
+    sheath.scale.setScalar(fx.bodyScale * (1.0 + 1.3 * fire));
+    sky.position.copy(fx.cam.position);
+    wake.visible = fx.bodyHolder.visible; wake.position.copy(fx.bodyHolder.position);
+    wake.scale.set(fx.bodyScale * (4 + 16 * fire), fx.bodyScale * (0.5 + 0.9 * fire), fx.bodyScale * (0.5 + 0.9 * fire));
+    wake.material.uniforms.time.value += sdt; wake.material.uniforms.heat.value = fire;
+    if (sdt > 0) { const j = fx.bodyScale * fire * 0.03; fx.cam.position.x += (Math.random() - 0.5) * j; fx.cam.position.y += (Math.random() - 0.5) * j; }   // buffeting
+    const high = THREE.MathUtils.smoothstep(altKm, 60, 112); v.copy(fx.look); v.y += 0.8 * high; v.x += 1.5 * high; fx.cam.lookAt(v); fx.cam.updateMatrixWorld();
+    scene.traverse((o) => { if (o.isPoints && !o.material.map && !o.material.isShaderMaterial) { o.material.map = round; o.material.transparent = true; o.material.depthWrite = false; o.material.needsUpdate = true; } });
+    // hide the big floating captions high in the sky; the panel already says the same thing
+    scene.traverse((o) => { if (o.isSprite && o.scale.x > o.scale.y * 2.5 && o.getWorldPosition(v).y > 4) o.visible = false; });
+    sheath.material.uniforms.time.value += sdt; sheath.material.uniforms.heat.value = fire;
     water.material.uniforms.time.value += dt;
     // if this computer is struggling, render the reentry view at a lower resolution
     if (sharp && ++frames > 20) { slow += dt; if (frames > 80) { if (slow / 60 > 0.028) { composer.setPixelRatio(0.7); sharp = false; } frames = 0; slow = 0; } }
@@ -210,7 +258,7 @@ export function addCinematics(renderer, fx, composer) {
     sun.target.position.copy(fx.look); sun.position.copy(fx.look).add(v.set(-18, 36, 24));
     blur.uniforms.damp.value = 0.5; blur.enabled = sharp && sdt > 0;
     if (sdt > 0) {
-      if (heat > 0.3) for (let k = 0; k < 1 + heat * 4; k++) spawn(fx.bodyHolder.position, 0.14);
+      if (fire > 0.3) for (let k = 0; k < fire * 4; k++) spawn(fx.bodyHolder.position, 0.14);
       fx.frags.forEach((f) => { if (f.mesh.visible && !f.dead && f.landT === null && Math.random() < 0.3) spawn(f.mesh.position, 0.09); });
     }
     parts.forEach((q, i) => {

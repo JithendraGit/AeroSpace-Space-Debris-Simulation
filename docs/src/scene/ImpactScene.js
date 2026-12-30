@@ -15,7 +15,7 @@ const mkRand = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 16
 const FALLBACK = [{ t: 0, h: 120, v: 7.8, flux: 1 }, { t: 60, h: 78, v: 7.4, flux: 5e5 }, { t: 120, h: 3, v: 0.4, flux: 1e4 }];
 const rho = (h) => 1.225 * Math.exp(-h / 7.2);
 const fmtRho = (r) => r.toExponential(0).replace('e', ' x 10^');
-const ZOOM = { entry: 1, heating: 0.55, event: 0.6, fall: 1.15, ground: 1 };
+const ZOOM = { entry: 0.36, heating: 0.55, event: 0.6, fall: 1.15, ground: 1 };
 
 const RAMP = [[0, 0x3a0a00], [0.25, 0xc2310a], [0.5, 0xff8a1f], [0.75, 0xffd27a], [1, 0xeaf4ff]].map(([t, c]) => [t, new THREE.Color(c)]);
 function blackbody(h, out) {
