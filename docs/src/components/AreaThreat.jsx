@@ -1,18 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSim } from '../state/simulationStore.js';
 import { useLayout } from '../state/layoutStore.js';
 import { loadRealData } from '../data/realData.js';
-import { rankForPlace } from '../utils/areaThreat.js';
 
 export default function AreaThreat({ tabs }) {
   const mode = useSim((s) => s.mode), view = useSim((s) => s.view), ids = useSim((s) => s.catalogIds);
   const [q, setQ] = useState(''), [places, setPlaces] = useState([]), [place, setPlace] = useState(null);
   const [list, setList] = useState(null), [note, setNote] = useState(''), [open, setOpen] = useState(true);
+  const worker = useRef(null);
+  useEffect(() => () => worker.current?.terminate(), []);
   if (mode !== 'orbit' || view !== 'earth') return null;
 
   async function lookUp(e) {
     e.preventDefault();
     if (q.trim().length < 2) return;
+    worker.current?.terminate();
     setOpen(true); setPlace(null); setList(null); setNote('Searching...');
     try {
       const [name, ...rest] = q.split(',').map((t) => t.trim());   // "Houston, Texas" -> search Houston, prefer Texas
@@ -31,10 +33,12 @@ export default function AreaThreat({ tabs }) {
     setPlace(p); setPlaces([]); setNote('Checking every tracked object for the next 24 hours...');
     const { debris = [] } = await loadRealData();
     const tracked = new Set(ids || []);
-    setTimeout(() => {                       // let the message paint first
-      setList(rankForPlace(debris.filter((d) => tracked.has(d.id)), p.latitude, p.longitude));
-      setNote('');
-    }, 30);
+    worker.current?.terminate();
+    const w = new Worker(new URL('../utils/area.worker.js', import.meta.url), { type: 'module' });
+    worker.current = w;
+    w.onmessage = ({ data }) => { setList(data); setNote(''); w.terminate(); };
+    w.onerror = () => { setNote('The search failed. Please try again.'); w.terminate(); };
+    w.postMessage({ debris: debris.filter((d) => tracked.has(d.id)), lat: p.latitude, lon: p.longitude });
   }
 
   function track(d) {
@@ -59,15 +63,15 @@ export default function AreaThreat({ tabs }) {
           {places.map((p) => <button key={p.id} className="fo-row" onClick={() => choose(p)}>{where(p)}</button>)}
           {list && (
             <>
-              <div className="fo-h">Greatest threats to {where(place)}</div>
-              {!list.length && <small>No tracked object's orbit reaches this latitude.</small>}
+              <div className="fo-h">Flying over {where(place)} in the next 24 hours</div>
+              {!list.length && <small>No tracked object passes within 500 km in the next 24 hours.</small>}
               {list.map((t, i) => (
                 <button key={t.d.id} className="fo-row at-row" onClick={() => track(t.d)}>
                   <b className="at-rank">{i + 1}</b>
                   <span>
                     <b>{t.d.name}</b> <small>NORAD {t.d.id}</small><br />
-                    <small>Lowest point {Math.round(t.d.perigeeKm)} km · about {t.size.toFixed(2)} m</small><br />
-                    {t.pass && <small>Closest pass: {Math.round(t.pass.km).toLocaleString()} km away, {t.pass.time.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</small>}
+                    <small>{t.count} {t.count === 1 ? 'pass' : 'passes'} within 500 km · about {t.size.toFixed(2)} m</small><br />
+                    <small>Closest: {Math.round(t.pass.km)} km away, {Math.round(t.pass.alt)} km up, {t.pass.time.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</small>
                   </span>
                 </button>
               ))}

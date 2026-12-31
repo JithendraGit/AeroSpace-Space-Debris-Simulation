@@ -22,7 +22,7 @@ WHAT HUMANITY SHOULD DO (rules chosen by the project): A warn and recover (falls
 
 HOW TO USE: tap a dot or use search; the card shows height and speed; "Where could it come down?" shows the reentry view; "Explore more" holds This object (details, orbit shape, tilt and path, forecast, SGP4 check), Experiments (forces, mass, math methods), Big picture (crowded heights, ownership, ground station), Simulation (time controls, force model, status). There is also a guided tour, a solar system view and a classic view with all panels.
 
-THREATS TO MY AREA: a tab beside the search box. The user types a city; the place is looked up with the Open-Meteo geocoding service. Tracked objects are ranked by how much their orbit passes over that latitude (from inclination), how low their lowest point is (sooner to fall) and their estimated size. It also lists each one's closest ground-track pass in the next 24 hours using SGP4 (not RK4). It is a relative ranking, not a probability of being hit.
+THREATS TO MY AREA: a tab beside the search box. The user types a city, looked up with the Open-Meteo geocoding service. Using SGP4 (not RK4), every tracked object is followed for the next 24 hours, and only those whose ground track comes within 500 km of that place are ranked, by how close and how often they pass, how low they are when overhead, and estimated size. It is a relative ranking, not a probability of being hit, and passing overhead does not mean it will fall there.
 
 LIMITS: simplified atmosphere, estimated physical properties, not validated against enough real reentries, cannot see debris too small to be tracked.
 `;
